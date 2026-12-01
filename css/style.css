@@ -1074,3 +1074,18 @@ div.demo-struck::after {
 #word-problem-text {
     font-weight: 500 !important;
 }
+
+/* Stjärnbutikens teman */
+body[data-theme="sunset"] { background: linear-gradient(135deg, #fff7ed 0%, #fed7aa 50%, #fecaca 100%); }
+body[data-theme="forest"] { background: linear-gradient(135deg, #f0fdf4 0%, #bbf7d0 50%, #a7f3d0 100%); }
+body[data-theme="candy"] { background: linear-gradient(135deg, #fdf2f8 0%, #fbcfe8 50%, #e9d5ff 100%); }
+
+.shop-theme-prev-sunset { background: linear-gradient(135deg, #fff7ed, #fed7aa, #fecaca); }
+.shop-theme-prev-forest { background: linear-gradient(135deg, #f0fdf4, #bbf7d0, #a7f3d0); }
+.shop-theme-prev-candy { background: linear-gradient(135deg, #fdf2f8, #fbcfe8, #e9d5ff); }
+
+@keyframes bounce-slow {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+}
+.animate-bounce-slow { animation: bounce-slow 2.4s ease-in-out infinite; }
