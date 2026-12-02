@@ -13,6 +13,9 @@ import { buildDivDemoSteps } from './modules/div.js';
 import { buildGeoDemoSteps } from './modules/geo.js';
 import { buildAvgDemoSteps } from './modules/avg.js';
 import { buildScaleDemoSteps } from './modules/scale.js';
+import { owlSVG } from './owl.js';
+import { getEquipped } from './starshop.js';
+import { olleSpeak } from './olle.js';
 import { buildComboDemoSteps } from './modules/combo.js';
 import { buildLengthDemoSteps } from './modules/length.js';
 import { buildVolWeightDemoSteps } from './modules/volweight.js';
@@ -93,6 +96,7 @@ export function startModuleDemo(key) {
 }
 
 export function closeDemo() {
+    window.speechSynthesis?.cancel();
     if (demo && demo.timer) clearTimeout(demo.timer);
     demo = null;
     document.querySelectorAll('.demo-fly-token').forEach(el => el.remove());
@@ -177,7 +181,9 @@ function renderDemoStep() {
     document.getElementById('demo-text').className =
         `text-base sm:text-lg text-slate-800 max-w-xl mx-auto mb-3 ${step.warn ? 'bg-amber-100 border-2 border-amber-400 rounded-2xl px-4 py-2.5' : ''}`;
     document.getElementById('demo-text').innerHTML =
-        `<div class="demo-fade">${kind}${step.text}</div>`;
+        `<div class="demo-fade demo-olle-narration"><div class="demo-olle-avatar">${owlSVG(getEquipped())}</div><div class="demo-olle-bubble">${kind}${step.text}</div></div>`;
+    // Olle berättar — demon läses upp automatiskt (om ljudet är på)
+    olleSpeak(step.text);
 
     const visEl = document.getElementById('demo-visual');
     visEl.innerHTML = step.html || '';

@@ -1677,3 +1677,27 @@ body.focus-mode-active #olle-guide {
 }
 .rows-add-btn { border-color: #fda4af !important; color: #be123c !important; }
 .fe-add { color: #d97706; }
+
+/* Olle som berättare i demon */
+.demo-olle-narration {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    text-align: left;
+    max-width: 560px;
+    margin: 0 auto;
+}
+.demo-olle-avatar {
+    width: 54px;
+    height: 54px;
+    flex-shrink: 0;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+    animation: olleBreathe 3.2s ease-in-out infinite;
+}
+.demo-olle-bubble {
+    background: #f5f3ff;
+    border: 2px solid #c4b5fd;
+    border-radius: 4px 16px 16px 16px;
+    padding: 8px 14px;
+    flex: 1;
+}
