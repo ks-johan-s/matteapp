@@ -14,10 +14,16 @@ export function toggleClockMinutes() {
     // rendera om den synliga frågeklockan med aktuella tider
     const cur = state.currentClock;
     const svgEl = document.getElementById('clock-svg-container');
-    if (svgEl && cur) {
+    if (svgEl && cur && svgEl.querySelector('svg')) {
         svgEl.innerHTML = renderClockSVG(cur.dispH !== undefined ? cur.dispH : cur.h, cur.dispM !== undefined ? cur.dispM : cur.m, 190, false, null, { allMinCounts: state.clockShowMinutes });
     }
     updClockMinBtn();
+}
+
+function syncClockMinBtnVisibility() {
+    const hasSvg = !!document.querySelector('#clock-svg-container svg');
+    const btn = document.getElementById('clock-minutes-toggle');
+    if (btn) btn.classList.toggle('hidden', !hasSvg);
 }
 
 function updClockMinBtn() {
@@ -41,6 +47,11 @@ export function setClockSubMode(mode) {
 }
 
 export function generateClockQuestion() {
+    generateClockQuestionInner();
+    syncClockMinBtnVisibility();
+}
+
+function generateClockQuestionInner() {
     document.getElementById('clock-feedback').classList.add('hidden');
     document.getElementById('clock-next-wrap').classList.add('hidden');
 
@@ -188,6 +199,7 @@ function generateClockVisualQuestion(mode) {
     const optEl = document.getElementById('clock-options');
 
     const bigLabel = (txt) => `<div class="font-display font-extrabold text-4xl sm:text-5xl text-slate-900 tracking-wide bg-violet-50 border-3 border-violet-300 rounded-3xl px-7 py-6 inline-block">${txt}</div>`;
+    const bigDigLabel = (txt) => `<div class="digital-lcd text-4xl sm:text-5xl bg-slate-900 border-3 border-slate-700 rounded-3xl px-7 py-6 inline-block shadow-inner">${txt}</div>`;
     const pairChoices = shuffleArray([{ h, m }, ...shuffleArray(clockPerturbations(h, m)).slice(0, 3)]);
     const clockButtons = pairChoices.map((p, idx) => `
         <button onclick="checkClockChoice(${idx})" class="btn-3d bg-white hover:bg-violet-50 border-3 border-violet-300 rounded-2xl py-3 flex justify-center items-center">
@@ -201,7 +213,7 @@ function generateClockVisualQuestion(mode) {
     if (mode === 'digital') {
         badgeEl.textContent = isAfternoon ? '🖥️ Digital tid (Eftermiddag)' : '🖥️ Digital tid';
         qEl.textContent = 'Vilken klocka visar samma tid?';
-        svgEl.innerHTML = bigLabel(digStr);
+        svgEl.innerHTML = bigDigLabel(digStr);
         state.currentClock = { mode, h, m, ansStr: formatDigitalTime(h, m), choices: pairChoices.map(p => formatDigitalTime(p.h, p.m)), ansLabel: `Rätt klocka! ${digStr} är ${word}` };
         optEl.innerHTML = clockButtons;
         setHintSteps('clock', [
