@@ -65,7 +65,7 @@ export function runnerGo(mode) {
     R = {
         mode, canvas, ctx: canvas.getContext('2d'),
         w: 900, h: 420,
-        speed: 3.2, dist: 0, t: 0,
+        speed: 2.3, dist: 0, t: 0,
         hearts: 3, streak: 0, best: 0, cleared: 0,
         level: 1, inLevel: 0, need: 4, levelBannerT: 0,
         obstacles: [], particles: [], clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
@@ -87,13 +87,21 @@ function spawnObstacle(x) {
 function tick() {
     if (R.over) return;
     R.t += 1;
-    R.dist += R.speed;
-    const speedUp = Math.min(2.8, R.cleared * 0.08);
-    R.speed = 3.2 + speedUp;
-    for (const c of R.clouds) { c.x -= R.speed * 0.15; if (c.x < -120) c.x = R.w + 120; }
+
+    const speedUp = Math.min(2.2, R.cleared * 0.07);
+    R.speed = 2.3 + speedUp;
+    // slow-mo: obesvarat hinder nära? ge eleven tid att tänka — världen saktar in
+    const px0 = 170;
+    const nearest = R.obstacles.find(o => !o.answered);
+    const nearDist = nearest ? nearest.x - px0 : 9999;
+    const slowmo = nearest && nearDist < 280 && nearDist > -90 && !R.over;
+    const eff = R.speed * (slowmo ? 0.42 : 1);
+    R.slowmo = slowmo;
+    R.dist += eff;
+    for (const c of R.clouds) { c.x -= eff * 0.15; if (c.x < -120) c.x = R.w + 120; }
     if (R.levelBannerT > 0) R.levelBannerT -= 1;
     const frozen = R.levelBannerT > 40; // kort andningspaus vid nivåkiftet
-    for (const o of R.obstacles) { if (!frozen) o.x -= R.speed; }
+    for (const o of R.obstacles) { if (!frozen) o.x -= eff; }
     // spawn nästa hinder
     const last = R.obstacles[R.obstacles.length - 1];
     const gap = Math.max(380, 560 - R.cleared * 8);
@@ -347,6 +355,17 @@ function drawObstacle(o) {
     // stock-liknande stenblock
     ctx.save();
     ctx.translate(o.x, baseY - o.h);
+    // slow-mo-glöd: hindret 'väntar in' eleven
+    if (R.slowmo && !o.answered) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(56, 189, 248, 0.9)';
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.beginPath();
+        ctx.roundRect(-4, -4, o.w + 8, o.h + 8, 16);
+        ctx.fill();
+        ctx.restore();
+    }
     // kropp
     const grad = ctx.createLinearGradient(0, 0, 0, o.h);
     grad.addColorStop(0, '#a16207');
@@ -408,7 +427,7 @@ function drawPlayer() {
     ctx.translate(px, y - 46);
     ctx.rotate(rot);
     ctx.scale(squashX, squashY);
-    ctx.font = '64px system-ui';
+    ctx.font = '64px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('🦊', 0, 20);
     ctx.restore();
