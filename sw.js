@@ -1,7 +1,7 @@
 // Service worker – gör appen installerbar och användbar offline.
 // Samma origin: nät först (färska filer), cache som reserv (offline).
 // Externa CDN (Tailwind, Google Fonts): visa cache direkt, uppdatera i bakgrunden.
-const CACHE = 'matteaventyr-v85';
+const CACHE = 'matteaventyr-v86';
 const SHELL = [
     './',
     './index.html',
@@ -49,7 +49,8 @@ const SHELL = [
     './js/starshop.js',
     './js/owl.js',
     './js/olle.js',
-    './js/playfirst.js'
+    './js/playfirst.js',
+    './js/runner.js'
 ];
 
 self.addEventListener('install', (e) => {
