@@ -1503,3 +1503,116 @@ body.focus-mode-active #olle-guide {
     transition: transform 0.12s ease;
 }
 .level-explore-play:hover { transform: scale(1.15); }
+
+/* ---- Chokladkrossen ---- */
+.play-wrap-choco {
+    background: linear-gradient(160deg, #fef3c7, #fde68a);
+    border-color: #d97706;
+}
+.choco-whole {
+    width: min(340px, 80%);
+    height: 110px;
+    margin: 14px auto 0;
+    border-radius: 16px;
+    background: repeating-linear-gradient(90deg, #92400e 0 78px, #78350f 78px 82px),
+                linear-gradient(160deg, #92400e, #78350f);
+    border: 4px solid #78350f;
+    box-shadow: 0 6px 16px rgba(120, 53, 15, 0.4), inset 0 3px 6px rgba(255, 255, 255, 0.25);
+}
+.smash-power {
+    font-weight: 800;
+    color: #92400e;
+    min-height: 24px;
+    font-size: 15px;
+}
+.smash-hammer {
+    font-size: 44px;
+    background: white;
+    border: 3px solid #d97706;
+    border-radius: 20px;
+    width: 84px;
+    height: 84px;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+    box-shadow: 0 4px 10px rgba(120, 53, 15, 0.25);
+}
+.smash-hammer:hover { transform: scale(1.08) rotate(-6deg); }
+.smash-hammer:active { transform: scale(0.9) rotate(10deg); }
+.smash-hammer:disabled { opacity: 0.5; cursor: default; }
+.smash-hammer-hit { animation: hammerHit 0.2s ease; }
+@keyframes hammerHit {
+    0% { transform: rotate(0); }
+    50% { transform: rotate(-18deg) scale(1.1); }
+    100% { transform: rotate(0); }
+}
+.choco-pieces {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 12px;
+    min-height: 70px;
+}
+.choco-pieces.choco-crashed .choco-piece { animation: crashIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+.choco-pieces.choco-crashed .choco-piece:nth-child(2) { animation-delay: 0.06s; }
+.choco-pieces.choco-crashed .choco-piece:nth-child(3) { animation-delay: 0.12s; }
+.choco-pieces.choco-crashed .choco-piece:nth-child(4) { animation-delay: 0.18s; }
+.choco-pieces.choco-crashed .choco-piece:nth-child(5) { animation-delay: 0.24s; }
+.choco-pieces.choco-crashed .choco-piece:nth-child(6) { animation-delay: 0.3s; }
+.choco-pieces.choco-crashed .choco-piece:nth-child(7) { animation-delay: 0.36s; }
+.choco-pieces.choco-crashed .choco-piece:nth-child(8) { animation-delay: 0.42s; }
+@keyframes crashIn {
+    0% { transform: scale(0.2) translateY(-30px) rotate(-15deg); opacity: 0; }
+    100% { transform: scale(1) translateY(0) rotate(0); opacity: 1; }
+}
+.choco-piece {
+    height: 64px;
+    border-radius: 12px;
+    background: linear-gradient(160deg, #92400e, #78350f);
+    border: 3px solid #78350f;
+    box-shadow: 0 4px 8px rgba(120, 53, 15, 0.3), inset 0 2px 4px rgba(255, 255, 255, 0.25);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.12s ease;
+}
+.choco-piece:hover { transform: scale(1.06) rotate(-1deg); }
+.choco-piece:active { transform: scale(0.92); }
+.choco-piece span {
+    color: #fef3c7;
+    font-weight: 900;
+    font-size: 15px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+}
+.choco-eaten {
+    opacity: 0.15;
+    cursor: default;
+    transform: scale(0.85) rotate(3deg);
+    pointer-events: none;
+}
+.choco-eaten span { display: none; }
+.smash-fraction {
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    color: #78350f;
+}
+.sf-num { font-size: 42px; color: #b45309; }
+.sf-bar { font-size: 42px; margin: 0 6px; color: #d97706; }
+.sf-den { font-size: 42px; color: #78350f; }
+.sf-hint { font-size: 16px; font-weight: 800; color: #92400e; }
+.sf-pop { animation: sfPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes sfPop {
+    0% { transform: scale(0.7); }
+    100% { transform: scale(1); }
+}
+.smash-final-frac .sf-num, .smash-final-frac .sf-den { font-size: 56px; }
+.sf-bar-big { font-size: 50px; margin: 0 8px; color: #d97706; }
+.level-step-play-btn {
+    background: linear-gradient(135deg, #8b5cf6, #6366f1) !important;
+    border-color: #7c3aed !important;
+}

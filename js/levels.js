@@ -134,7 +134,7 @@ export const LEVEL_MODULES = {
     frac: {
         title: 'Bråk & Procent', icon: '🍕',
         steps: [
-            { icon: '🍕', label: 'Bråkform', desc: 'Läs och skriv bråk', demo: true, apply: () => { setFracSubMode('frac'); return 'frac'; } },
+            { icon: '🍕', label: 'Bråkform', desc: 'Läs och skriv bråk', demo: true, play: 'frac-smash', apply: () => { setFracSubMode('frac'); return 'frac'; } },
             { icon: '🍕🍕', label: 'Blandad form', desc: 'Hela och delar', apply: () => { setFracSubMode('mixed'); return 'frac'; } },
             { icon: '➕', label: 'Bråkräkning', desc: 'Räkna med bråk', apply: () => { setFracSubMode('arith'); return 'frac'; } },
         ],
@@ -325,7 +325,7 @@ export function renderModulePicker(key) {
                 <span class="level-step-text"><strong>${s.label}</strong><small>${s.desc || ''}</small></span>
                 ${stepStarsHtml(`${key}:steps:${i}`)}
             </button>
-            ${s.demo ? `<button onclick="demoModuleStep('steps', ${i})" class="level-demo-btn" title="Se ett genomarbetat exempel steg för steg">▶<small>Visa mig</small></button>` : ''}
+            ${s.play ? `<button onclick="playExploreStep('steps', ${i})" class="level-demo-btn level-step-play-btn" title="Lek och upptäck själv först!">🖐️<small>Lek!</small></button>` : ''}${s.demo ? `<button onclick="demoModuleStep('steps', ${i})" class="level-demo-btn" title="Se ett genomarbetat exempel steg för steg">▶<small>Visa mig</small></button>` : ''}
         </div>`).join('');
     const wrap = document.getElementById('levelpicker-explore-wrap');
     wrap.classList.toggle('hidden', !mod.explore.length);

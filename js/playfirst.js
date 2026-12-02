@@ -14,6 +14,7 @@ export function playExplore(key) {
     overlay.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
     if (key === 'pv-fusion') startFusion(card);
+    if (key === 'frac-smash') startSmashIntro(card);
 }
 
 export function closePlay() {
@@ -174,4 +175,149 @@ export function fusionToPractice() {
     window.setAddSubOp?.('add');
     window.setAddSubMode?.('pv');
     window.navigateTo?.('addsub');
+}
+
+
+
+function startSmashIntro(card) {
+    play = { kind: 'frac-smash', power: 0, pieces: 0, eaten: 0, phase: 'intro' };
+    card.innerHTML = `
+    <div class="play-wrap play-wrap-choco">
+        <button onclick="closePlay()" class="play-close">✕</button>
+        <div class="text-center py-10 px-4">
+            <div class="text-6xl mb-4">🍫</div>
+            <h2 class="text-2xl font-black text-amber-900 mb-2">Chokladkrossen</h2>
+            <p class="text-amber-800 font-bold mb-1">Här är en hel chokladkaka — och en hammare!</p>
+            <p class="text-amber-700 text-sm mb-6">Ladda hammaren med kraft, krossa kakan — och se vad som händer med bitarna. Du får mumsa också! 😋</p>
+            <button onclick="smashBegin()" class="play-big-btn">Ge mig hammaren! 🔨</button>
+        </div>
+    </div>`;
+    say('Chokladkrossen! Ladda hammaren, krossa kakan — och se vad som händer med bitarna!');
+}
+
+/* ---------- Chokladkrossen: bråk ---------- */
+// Krossa kakan i lika stora bitar (nämnare!), mumsa bitar (täljare!).
+// Upptäckterna: bitarna måste vara LIKA, fler bitar = mindre bitar,
+// täljaren räknar, nämnaren bestäms av delningen.
+
+export function smashBegin() {
+    playSound('click');
+    play = { kind: 'frac-smash', power: 0, pieces: 0, eaten: 0, phase: 'charge' };
+    renderSmash();
+    say('Tryck på hammaren för att ladda smällen — varje tryck ger kraft! Sen krossar du kakan!');
+}
+
+function fracName(n) {
+    const names = { 2: 'halvor', 3: 'tredjedelar', 4: 'fjärdedelar', 5: 'femtedelar', 6: 'sjättedelar', 7: 'sjundedelar', 8: 'åttondelar' };
+    return names[n] || `${n}-delar`;
+}
+
+function renderSmash() {
+    const card = document.getElementById('play-card');
+    const { power, pieces, eaten, phase } = play;
+    let body = '';
+    if (phase === 'charge') {
+        body = `
+        <div class="text-center px-4 pb-6">
+            <div class="choco-whole"></div>
+            <p class="text-amber-900 font-black text-lg mt-4 mb-1">En hel chokladkaka! 🍫</p>
+            <div class="smash-power">${power > 0 ? `Kraft: <strong>${power}</strong> slag` : 'Tryck på hammaren!'}</div>
+            <div class="flex gap-3 justify-center mt-4">
+                <button onclick="smashCharge()" class="smash-hammer" ${power >= 8 ? 'disabled' : ''}>🔨</button>
+                ${power >= 2 ? `<button onclick="smashIt()" class="play-big-btn">KROSSA! 💥</button>` : ''}
+            </div>
+            ${power >= 8 ? '<p class="text-amber-700 text-sm font-bold mt-2">Max kraft! Dags att krossa!</p>' : ''}
+        </div>`;
+    } else {
+        const left = pieces - eaten;
+        const pieceW = Math.min(90, Math.floor(460 / pieces));
+        const piecesHtml = Array.from({ length: pieces }, (_, i) =>
+            i < eaten
+                ? `<div class="choco-piece choco-eaten" style="width:${pieceW}px"></div>`
+                : `<button class="choco-piece" style="width:${pieceW}px" onclick="smashEat(this)"><span>1/${pieces}</span></button>`).join('');
+        body = `
+        <div class="text-center px-4 pb-5">
+            <div class="smash-fraction" id="smash-fraction">
+                ${eaten > 0 ? `<span class="sf-num">${eaten}</span><span class="sf-bar">/</span><span class="sf-den">${pieces}</span>` : `<span class="sf-hint">${pieces} ${fracName(pieces)} — alla lika stora!</span>`}
+            </div>
+            <div class="choco-pieces">${piecesHtml}</div>
+            <p class="text-amber-800 text-sm font-bold mt-3">${eaten === 0 ? 'Mumsa bitar genom att trycka på dem! 😋' : left === 0 ? 'Du åt upp ALLA bitarna!' : `${left} bitar kvar — mumsa fler eller gå vidare!`}</p>
+            ${eaten >= 1 ? `<button onclick="smashFinish()" class="play-big-btn mt-3">Vad blev det för bråk? 🤔</button>` : ''}
+        </div>`;
+    }
+    card.innerHTML = `
+    <div class="play-wrap play-wrap-choco">
+        <button onclick="closePlay()" class="play-close">✕</button>
+        <h2 class="text-xl font-black text-amber-900 text-center pt-5 pb-1">🍫 Chokladkrossen</h2>
+        ${body}
+    </div>`;
+}
+
+export function smashCharge() {
+    if (!play || play.power >= 8) return;
+    play.power += 1;
+    playSound('click');
+    renderSmash();
+    const hammer = document.querySelector('.smash-hammer');
+    hammer?.classList.add('smash-hammer-hit');
+}
+
+export function smashIt() {
+    if (!play || play.power < 2) return;
+    play.pieces = play.power;
+    play.phase = 'smashed';
+    playSound('correct');
+    const n = play.pieces;
+    say(`Kras! ${n} lika stora bitar! Varje bit är en ${fracName(n).replace(/ar$/, 'del')}. Mumsa i dig bitar genom att trycka på dem!`);
+    renderSmash();
+    const pieces = document.querySelector('.choco-pieces');
+    pieces?.classList.add('choco-crashed');
+}
+
+export function smashEat() {
+    if (!play || play.phase !== 'smashed') return;
+    play.eaten += 1;
+    playSound('click');
+    renderSmash();
+    const fracEl = document.getElementById('smash-fraction');
+    fracEl?.classList.add('sf-pop');
+    if (play.eaten === 1) say(`Du åt en bit — en ${fracName(play.pieces).replace(/ar$/, 'del')} av kakan!`);
+    else if (play.eaten === play.pieces) say('Du åt upp hela kakan! Alla bitar!');
+}
+
+export function smashFinish() {
+    playSound('fanfare');
+    const { pieces, eaten } = play;
+    const card = document.getElementById('play-card');
+    const allEaten = eaten === pieces;
+    card.innerHTML = `
+    <div class="play-wrap play-wrap-choco">
+        <button onclick="closePlay()" class="play-close">✕</button>
+        <div class="text-center py-8 px-4">
+            <div class="text-5xl mb-3">${allEaten ? '😋' : '🎉'}</div>
+            <h2 class="text-2xl font-black text-amber-900 mb-4">Du upptäckte bråket!</h2>
+            <div class="fusion-final-eq smash-final-frac"><span class="sf-num">${eaten}</span><span class="sf-bar-big">/</span><span class="sf-den">${pieces}</span></div>
+            <div class="max-w-sm mx-auto text-left mt-4 mb-5 space-y-2">
+                <p class="text-amber-900 font-bold text-sm">🔢 <strong>${pieces}:an</strong> (under strecket) berättar hur många <strong>lika stora delar</strong> kakan delades i — den kallas <strong>nämnaren</strong>.</p>
+                <p class="text-amber-900 font-bold text-sm">😋 <strong>${eaten === 1 ? 'Ettan' : eaten + ':an'}</strong> (över strecket) berättar hur många bitar du åt — den kallas <strong>täljaren</strong>.</p>
+                ${allEaten ? `<p class="text-emerald-800 font-bold text-sm">✨ Och du märkte väl: ${pieces}/${pieces} är SAMMA som en hel kaka!</p>` : ''}
+            </div>
+            <div class="flex flex-wrap gap-3 justify-center">
+                <button onclick="smashAgain()" class="play-secondary-btn">Krossa igen 🔁</button>
+                <button onclick="smashToPractice()" class="play-big-btn">Öva bråk på riktigt →</button>
+            </div>
+        </div>
+    </div>`;
+    say(`${eaten} av ${pieces} bitar! Nämnaren ${pieces} säger hur många delar kakan delades i. Täljaren ${eaten} hur många du åt. Du upptäckte bråket helt själv!`);
+}
+
+export function smashAgain() {
+    playSound('click');
+    smashBegin();
+}
+
+export function smashToPractice() {
+    closePlay();
+    window.setFracSubMode?.('frac');
+    window.navigateTo?.('frac');
 }
