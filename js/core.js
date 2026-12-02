@@ -22,7 +22,8 @@ export const state = {
         volweight: 'choice',
         decimal: 'choice',
         chart: 'choice',
-        avg: 'choice'
+        avg: 'choice',
+        clock: 'choice'
     },
     hintSteps: {
         addsub: 1,

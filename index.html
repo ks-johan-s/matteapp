@@ -1188,6 +1188,10 @@
                     <span class="level-crumb-label text-sm font-extrabold text-slate-600"></span>
                     <button onclick="backToModulePicker()" class="px-3 py-1 rounded-xl text-xs font-extrabold bg-white border border-violet-300 text-violet-800 hover:bg-violet-50">↺ Byt nivå</button>
                 </div>
+                <div id="clock-inputmode-toggle" class="hidden items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button id="clock-mode-choice" onclick="setInputMode('clock', 'choice')" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-violet-600 text-white">🔘 Flerval</button>
+                    <button id="clock-mode-type" onclick="setInputMode('clock', 'type')" class="px-2.5 py-1 rounded-lg text-xs font-extrabold text-slate-600">⌨️ Skriv själv</button>
+                </div>
             </div>
 
             <div id="clock-quiz-card" class="bg-white rounded-3xl p-5 sm:p-8 border-3 border-violet-300 shadow-md text-center">
@@ -1201,6 +1205,7 @@
                 <p id="clock-hands-legend" class="text-xs font-extrabold text-slate-500 mb-3">🔴 Kort visare = Timme &nbsp;•&nbsp; 🔵 Lång visare = Minuter</p>
 
                 <div id="clock-options" class="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto mt-3"></div>
+                <div id="clock-type-wrap" class="hidden mt-5 flex flex-wrap items-center justify-center gap-3"></div>
 
                 <div id="clock-feedback" class="hidden mt-5 p-3.5 rounded-2xl font-extrabold text-base max-w-xl mx-auto"></div>
 

@@ -128,7 +128,8 @@ export function setInputMode(mod, mode) {
         volweight: 'bg-lime-600 text-white',
         decimal: 'bg-blue-600 text-white',
         chart: 'bg-purple-600 text-white',
-        avg: 'bg-rose-600 text-white'
+        avg: 'bg-rose-600 text-white',
+        clock: 'bg-violet-600 text-white'
     };
     if (cBtn && tBtn) {
         cBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold ' + (mode === 'choice' ? activeColors[mod] : 'text-slate-600');
@@ -146,4 +147,5 @@ export function setInputMode(mod, mode) {
     if (mod === 'decimal') generateDecimalQuestion();
     if (mod === 'chart') generateChartQuestion();
     if (mod === 'avg') generateAvgQuestion();
+    if (mod === 'clock') generateClockQuestion();
 }

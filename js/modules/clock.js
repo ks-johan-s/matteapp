@@ -54,6 +54,10 @@ export function generateClockQuestion() {
 function generateClockQuestionInner() {
     document.getElementById('clock-feedback').classList.add('hidden');
     document.getElementById('clock-next-wrap').classList.add('hidden');
+    const typeWrapReset = document.getElementById('clock-type-wrap');
+    if (typeWrapReset) typeWrapReset.classList.add('hidden');
+    const optReset = document.getElementById('clock-options');
+    if (optReset) optReset.classList.remove('hidden');
 
     const isHard = state.difficulty === 'hard';
     let mode = state.clockSubMode;
@@ -78,6 +82,11 @@ function generateClockQuestionInner() {
     }
     const legendEl = document.getElementById('clock-hands-legend');
     if (legendEl) legendEl.classList.toggle('hidden', mode === 'convert');
+    const imToggle = document.getElementById('clock-inputmode-toggle');
+    if (imToggle) {
+        imToggle.classList.toggle('hidden', mode !== 'convert');
+        imToggle.classList.toggle('flex', mode === 'convert');
+    }
     if (mode === 'convert') {
         generateClockConvertQuestion();
         return;
@@ -322,6 +331,8 @@ export function generateClockConvertQuestion() {
         `<div class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold text-white" style="background:${p.c}">${p.t}</div>`).join('')}</div>`;
 
     let ansStr, choices, hintSteps, ansLabel;
+    let convParts = null;
+    let typedTrap = null;
     const trapFeedback = {};
 
     if (type === 'hmin2min') {
@@ -337,6 +348,7 @@ export function generateClockConvertQuestion() {
         const traps = new Set();
         traps.add(`${h * 100 + m} min`);                              // 100-fällan!
         trapFeedback[`${h * 100 + m} min`] = `🪤 Det där är tiotalstänket! Tiden räknas inte i hundratal — <strong>1 timme = 60 minuter</strong>, inte 100.`;
+        typedTrap = { a: h * 100 + m, msg: `🪤 Det där är tiotalstänket! Tiden räknas inte i hundratal — <strong>1 timme = 60 minuter</strong>, inte 100. ${h} × 100 är lockande, men räkna ${h} × 60 istället!` };
         if (m > 0) traps.add(`${h * 60} min`);                          // glömde minuterna
         if (m > 0) traps.add(`${h}${String(m).padStart(2, '0')} min`);  // 2 h 10 → "210 min"
         if (m > 0) trapFeedback[`${h}${String(m).padStart(2, '0')} min`] = `🪤 Man kan inte skriva ihop siffrorna! Timmarna måste räknas om: ${h} × 60 = ${h * 60} minuter först.`;
@@ -350,6 +362,7 @@ export function generateClockConvertQuestion() {
             `<p>Räkna: ${h} × 60 = <strong>${h * 60}</strong>${m > 0 ? `, plus ${m} till: ${h * 60} + ${m} = <strong>${total}</strong>` : ''} ➔ <strong>${ansStr}</strong>!</p>`
         ];
         ansLabel = `Rätt! ${srcTxt} är ${total} minuter (${h} × 60${m > 0 ? ` + ${m}` : ''} = ${total})`;
+        convParts = [total];
     } else if (type === 'min2hmin') {
         // "90 minuter — hur många timmar och minuter?"
         const total = diff === 'easy' ? randInt(61, 99) : diff === 'medium' ? 60 + randInt(5, 95) : 100 + randInt(5, 150);
@@ -380,6 +393,7 @@ export function generateClockConvertQuestion() {
             `<p>${total} − ${h * 60} = <strong>${m}</strong> minuter kvar ➔ <strong>${ansStr}</strong>!</p>`
         ];
         ansLabel = `Rätt! ${total} min = ${h} × 60 + ${m} = ${ansStr}`;
+        convParts = [h, m];
     } else if (type === 'min2s') {
         // "Hur många sekunder är 3 minuter?" (hard: även halva minuter)
         const whole = diff === 'easy' ? randInt(2, 4) : diff === 'medium' ? randInt(2, 8) : randInt(2, 8);
@@ -392,6 +406,7 @@ export function generateClockConvertQuestion() {
         const traps = new Set();
         traps.add(`${whole * 100 + (half ? 50 : 0)} s`);   // 100-fällan!
         trapFeedback[`${whole * 100 + (half ? 50 : 0)} s`] = `🪤 Tiotalstänket igen! <strong>1 minut = 60 sekunder</strong>, inte 100.`;
+        typedTrap = { a: whole * 100 + (half ? 50 : 0), msg: `🪤 Tiotalstänket igen! <strong>1 minut = 60 sekunder</strong>, inte 100.` };
         traps.add(`${total - 60} s`);
         traps.add(`${total + 60} s`);
         traps.add(`${whole * 60} s`);
@@ -403,6 +418,7 @@ export function generateClockConvertQuestion() {
             `<p>Räkna: ${whole} × 60 = <strong>${whole * 60}</strong>${half ? ` + 30 = <strong>${total}</strong>` : ''} ➔ <strong>${ansStr}</strong>!</p>`
         ];
         ansLabel = `Rätt! ${srcTxt} är ${total} sekunder`;
+        convParts = [total];
     } else {
         // s2min: "130 sekunder — hur många minuter och sekunder?"
         const total = 65 + randInt(0, 175);
@@ -418,6 +434,7 @@ export function generateClockConvertQuestion() {
             const hs = total % 100;
             traps.add(`${hm} min ${hs} s`);
             trapFeedback[`${hm} min ${hs} s`] = `🪤 Det där är 100-fällan! Sekunder räknas i sextiotal — dela upp i 60-sekundersbitar istället.`;
+            typedTrap = { a: hm, b: hs, msg: `🪤 Det där är 100-fällan! Sekunder räknas i sextiotal — dela upp i 60-sekundersbitar istället.` };
         }
         traps.add(`${mins} min ${secs + 10 > 59 ? Math.max(5, secs - 10) : secs + 10} s`);
         traps.add(`${mins + 1} min ${secs} s`);
@@ -433,10 +450,32 @@ export function generateClockConvertQuestion() {
             `<p>${total} − ${mins * 60} = <strong>${secs}</strong> sekunder kvar ➔ <strong>${ansStr}</strong>!</p>`
         ];
         ansLabel = `Rätt! ${total} s = ${mins} × 60 + ${secs} = ${ansStr}`;
+        convParts = [mins, secs];
     }
 
-    state.currentClock = { mode: 'convert', ansStr, choices, ansLabel, trapFeedback };
-    optEl.innerHTML = optButtons(choices);
+    state.currentClock = { mode: 'convert', ansStr, choices, ansLabel, trapFeedback, typedTrap: typeof typedTrap !== 'undefined' ? typedTrap : null, convType: type, convParts: convParts };
+    if (state.inputModes.clock === 'type') {
+        optEl.classList.add('hidden');
+        const typeWrap = document.getElementById('clock-type-wrap');
+        typeWrap.classList.remove('hidden');
+        const inp = (id, unit) => `<span class="flex items-center gap-1.5">
+            <input id="${id}" type="number" inputmode="numeric" placeholder="?" class="w-20 h-14 text-center font-hand font-bold text-2xl border-3 border-violet-300 rounded-2xl focus:outline-none focus:border-violet-500">
+            <span class="font-extrabold text-violet-700 text-lg">${unit}</span>
+        </span>`;
+        const svaraBtn = `<button onclick="checkClockConvertTyped()" class="btn-3d bg-gradient-to-r from-violet-500 to-purple-600 text-white font-display font-bold text-lg px-5 h-14 rounded-2xl">Svara ✨</button>`;
+        if (convParts.length === 2) {
+            const units = type === 'min2hmin' ? ['h', 'min'] : ['min', 's'];
+            typeWrap.innerHTML = inp('clock-typed-a', units[0]) + inp('clock-typed-b', units[1]) + svaraBtn;
+        } else {
+            const unit = type === 'min2s' ? 's' : 'min';
+            typeWrap.innerHTML = inp('clock-typed-a', unit) + svaraBtn;
+        }
+        const firstInp = document.getElementById('clock-typed-a');
+        if (firstInp) firstInp.focus();
+    } else {
+        optEl.classList.remove('hidden');
+        optEl.innerHTML = optButtons(choices);
+    }
     setHintSteps('clock', hintSteps);
     moduleHintsData['clock:concept'] = 'Tiden räknas i <strong>sextiotal</strong>, inte tiotal: 1 timme = 60 minuter och 1 minut = 60 sekunder. Det är därför omvandling handlar om att räkna i 60-bitar!';
 }
@@ -456,6 +495,50 @@ export function checkClockChoice(idx) {
             : `🤔 Inte riktigt ${picked} – kolla korta röda och långa blå visaren!`;
         showFeedback('clock-feedback', false, trapMsg || generic);
     }
+}
+
+export function checkClockConvertTyped() {
+    if (!document.getElementById('clock-next-wrap').classList.contains('hidden')) return;
+    const cc = state.currentClock;
+    if (!cc || cc.mode !== 'convert' || !cc.convParts) return;
+    const aEl = document.getElementById('clock-typed-a');
+    const bEl = document.getElementById('clock-typed-b');
+    if (!aEl) return;
+    const a = parseInt(aEl.value, 10);
+    const b = bEl ? parseInt(bEl.value, 10) : null;
+    if (isNaN(a) || (bEl && isNaN(b))) {
+        showFeedback('clock-feedback', false, '✍️ Skriv ett tal i rutan först!');
+        return;
+    }
+    // 100-fällan är numeriskt detekterbar även i skrivläget — namnge den!
+    const trap = cc.typedTrap;
+    if (trap && trap.a === a && (trap.b === undefined || trap.b === b)) {
+        resetStreak();
+        showFeedback('clock-feedback', false, trap.msg);
+        return;
+    }
+    const isCompound = cc.convParts.length === 2;
+    const correct = isCompound
+        ? (a === cc.convParts[0] && b === cc.convParts[1])
+        : (a === cc.convParts[0]);
+    if (correct) {
+        addReward(1);
+        showFeedback('clock-feedback', true, `🎉 ${cc.ansLabel}!`);
+        document.getElementById('clock-next-wrap').classList.remove('hidden');
+        return;
+    }
+    resetStreak();
+    // Sammansatt svar: rätt total men minut/sekund-delen över 60 — nästan!
+    if (isCompound) {
+        const totalA = a * 60 + b;
+        const totalExp = cc.convParts[0] * 60 + cc.convParts[1];
+        if (totalA === totalExp && b >= 60) {
+            showFeedback('clock-feedback', false, `🤔 Rätt mängd — men ${b} ${cc.convType === 'min2hmin' ? 'minuter' : 'sekunder'} är mer än en hel ${cc.convType === 'min2hmin' ? 'timme' : 'minut'}! Ta ut hela ${cc.convType === 'min2hmin' ? 'timmar' : 'minuter'} så att resten blir under 60.`);
+            return;
+        }
+    }
+    const sizeHint = isCompound ? '' : (a > cc.convParts[0] ? ' Ditt svar är för stort.' : ' Ditt svar är för litet.');
+    showFeedback('clock-feedback', false, `🤔 Inte riktigt — tänk på att 1 timme = 60 minuter och 1 minut = 60 sekunder!${sizeHint}`);
 }
 
 const CLOCK_WORD_MINS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
