@@ -624,9 +624,95 @@ function genTemperatur() {
     };
 }
 
+// Procentuell förändring som textuppgift: det NYA värdet efter ökning/minskning
+function genPctChange() {
+    const name = wName();
+    const isInc = Math.random() < 0.5;
+    const pct = wPick(state.difficulty === 'easy' ? [10, 50] : state.difficulty === 'medium' ? [10, 20, 25, 50] : [5, 10, 15, 20, 25, 30, 75]);
+    if (isInc) {
+        const salary = wPick(state.difficulty === 'easy' ? [100, 200] : [100, 200, 300, 1000, 2000, 20000]);
+        const part = salary * pct / 100;
+        const ans = salary + part;
+        return {
+            badge: '📈 Procentuell ökning',
+            text: `${name} tjänar ${wFmt(salary)} kr i veckan på sitt extrajobb. Hen får ${pct} % löneökning. Vad blir den nya veckolönen?`,
+            ans, unit: 'kr',
+            hints: [
+                `<p><strong>Steg 1:</strong> Räkna ut ökningen: ${pct} % av ${wFmt(salary)} = <strong>${wFmt(part)} kr</strong>.</p>`,
+                `<p><strong>Steg 2:</strong> Det är det <strong>nya</strong> värdet som frågas efter! <strong>${wFmt(salary)} + ${wFmt(part)} = ${wFmt(ans)} kr</strong>! (Bara ${wFmt(part)} vore fällan — det är själva höjningen.)</p>`
+            ]
+        };
+    }
+    const thing = wPick([['en tröja', 'tröjan'], ['ett spel', 'spelet'], ['en ryggsäck', 'ryggsäcken']]);
+    const price = wPick(state.difficulty === 'easy' ? [200, 400, 600] : [200, 300, 400, 500, 600, 800]);
+    const part = price * pct / 100;
+    const ans = price - part;
+    return {
+        badge: '📉 Procentuell minskning',
+        text: `${thing[0][0].toUpperCase() + thing[0].slice(1)} kostar ${price} kr. På rean säljs den med ${pct} % rabatt. Vad får ${name} betala?`,
+        ans, unit: 'kr',
+        hints: [
+            `<p><strong>Steg 1:</strong> Räkna ut rabatten: ${pct} % av ${price} = <strong>${wFmt(part)} kr</strong>.</p>`,
+            `<p><strong>Steg 2:</strong> Priset blir <strong>${price} − ${wFmt(part)} = ${wFmt(ans)} kr</strong>! (Bara ${wFmt(part)} vore fällan — det är rabatten, inte priset.)</p>`
+        ]
+    };
+}
+
+// Proportionalitet: enhetsmetoden i textform
+function genPropWord() {
+    const name = wName();
+    const scen = wPick([
+        { x: 'äpplen', e: '🍎', uMin: 2, uMax: 6, unit: 'kr' },
+        { x: 'bullar', e: '🧁', uMin: 3, uMax: 8, unit: 'kr' },
+        { x: 'biljetter', e: '🎟️', uMin: 10, uMax: 25, unit: 'kr' },
+        { x: 'klistermärken', e: '⭐', uMin: 2, uMax: 5, unit: 'kr' }
+    ]);
+    const u = wPick(Array.from({ length: scen.uMax - scen.uMin + 1 }, (_, i) => scen.uMin + i));
+    const n1 = state.difficulty === 'easy' ? 1 : wPick([2, 3, 4, 5, 6]);
+    let n2;
+    do { n2 = wPick(state.difficulty === 'easy' ? [2, 3, 4] : state.difficulty === 'medium' ? [5, 6, 7, 8, 9] : [6, 7, 8, 9, 10, 12]); } while (n2 === n1);
+    const c1 = u * n1;
+    const ans = u * n2;
+    return {
+        badge: '📐 Proportionalitet',
+        text: n1 === 1
+            ? `${scen.x[0].toUpperCase() + scen.x.slice(1)} kostar ${c1} kr styck. ${name} vill köpa ${n2} ${scen.x}. Hur mycket kostar det?`
+            : `${n1} ${scen.x} kostar ${c1} kr. ${name} vill köpa ${n2} ${scen.x} — de kostar lika mycket styck. Hur mycket kostar det?`,
+        ans, unit: 'kr',
+        hints: n1 === 1 ? [
+            `<p>Priset per styck är <strong>${u} kr</strong> — multiplicera bara: <strong>${n2} × ${u} = ${ans} kr</strong>!</p>`
+        ] : [
+            `<p><strong>Steg 1:</strong> Räkna ut vad EN kostar: <strong>${divStackHTML(c1, n1)} = ${u} kr</strong> styck.</p>`,
+            `<p><strong>Steg 2:</strong> Multiplicera: <strong>${n2} × ${u} = ${ans} kr</strong>! (Se upp för plus-fällan: fler ${scen.x} betyder inte bara några kronor till — varje ny kostar ${u} kr!)</p>`
+        ]
+    };
+}
+
+// Hitta helheten: delen är känd, bråket berättar andelen
+function genHelhet() {
+    const den = wPick(state.difficulty === 'easy' ? [2, 3, 4] : [3, 4, 5, 6]);
+    const num = state.difficulty === 'hard' && den > 2 ? wPick([1, 2].filter(v => v < den)) : 1;
+    const perPile = wPick(state.difficulty === 'easy' ? [4, 5, 6, 8] : [5, 6, 7, 8, 9]);
+    const part = num * perPile;
+    const ans = den * perPile;
+    const item = wPick([['bollar', 'bollarna', 'säcken'], ['klistermärken', 'klistermärkena', 'albummet'], ['kakor', 'kakorna', 'burken'], ['kulor', 'kulorna', 'påsen']]);
+    return {
+        badge: '🔍 Hitta helheten',
+        text: `${part} ${item[0]} utgör ${num}/${den} av alla ${item[0]} i ${item[2]}. Hur många ${item[0]} finns det i ${item[2]} totalt?`,
+        ans, unit: item[0],
+        hints: num === 1 ? [
+            `<p><strong>Steg 1:</strong> ${part} st är <strong>en enda del</strong> — varje del har alltså <strong>${perPile} st</strong>!</p>`,
+            `<p><strong>Steg 2:</strong> Helheten är alla ${den} delar: <strong>${den} × ${perPile} = ${ans}</strong>! (${part + den} vore plus-fällan — man lägger inte till nämnaren!)</p>`
+        ] : [
+            `<p><strong>Steg 1:</strong> ${part} st är ${num} delar — en del är <strong>${divStackHTML(part, num)} = ${perPile} st</strong>!</p>`,
+            `<p><strong>Steg 2:</strong> Helheten är alla ${den} delar: <strong>${den} × ${perPile} = ${ans}</strong>!</p>`
+        ]
+    };
+}
+
 const WORD_GENERATORS = {
     units: [genVolym, genLangd, genStracka, genTid, genJamfor],
-    frac: [genBrakAv, genProcent],
+    frac: [genBrakAv, genProcent, genPctChange, genHelhet, genPropWord],
     money: [genVaxel, genMissingStart, genKlassresa],
     div: [genPasar, genDelaLika, genKartonger],
     patterns: [genTalfoljdSpar, genTalfoljdKul, genMedelWord],

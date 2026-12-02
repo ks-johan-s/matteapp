@@ -7,6 +7,8 @@
 import { state, playSound } from './core.js';
 import { shuffleArray } from './utils.js';
 import { setClockSubMode } from './modules/clock.js';
+import { setFracSubMode } from './modules/frac.js';
+import { setChartSubMode } from './modules/chart.js';
 
 const BATTLE_VIEWS = ['addsub', 'mult', 'div', 'conn', 'seq', 'frac', 'algo', 'combo', 'clock', 'scale', 'length', 'word', 'geo', 'volweight', 'decimal', 'shop', 'chart', 'avg'];
 const BATTLE_TOTAL = 10;
@@ -285,12 +287,20 @@ export function abortBattle(navHome) {
     clearInterval(battle.hudTimer);
     const prevDiff = battle.prevDifficulty;
     const sandbox = battle.prevClockSubMode === 'sandbox';
+    const prevs = {
+        clock: battle.prevClockSubMode,
+        frac: battle.prevFracSubMode,
+        chart: battle.prevChartSubMode
+    };
     battle = null;
     document.getElementById('battle-hud')?.remove();
     document.getElementById('battle-end-overlay')?.remove();
     document.getElementById('battle-lobby-overlay')?.remove();
     if (prevDiff && prevDiff !== state.difficulty) window.setDifficulty(prevDiff);
     if (sandbox) setClockSubMode('sandbox');
+    if (!sandbox && prevs.clock && prevs.clock !== state.clockSubMode) setClockSubMode(prevs.clock);
+    if (prevs.frac && prevs.frac !== state.fracSubMode) setFracSubMode(prevs.frac);
+    if (prevs.chart && prevs.chart !== state.chartSubMode) setChartSubMode(prevs.chart);
     playSound('click');
     if (navHome) window.navigateTo('home');
 }
@@ -365,11 +375,18 @@ export function beginBattle() {
         topic: ghost ? (ghost.v || 'mix') : (window.__battleTopicChoice || 'mix'),
         difficulty: ghost ? ghost.d : state.difficulty,
         prevDifficulty: state.difficulty,
-        prevClockSubMode: state.clockSubMode
+        prevClockSubMode: state.clockSubMode,
+        prevFracSubMode: state.fracSubMode,
+        prevChartSubMode: state.chartSubMode
     };
     state.levelStepKey = '';
     if (state.difficulty !== battle.difficulty) window.setDifficulty(battle.difficulty);
-    if (state.clockSubMode === 'sandbox') setClockSubMode('mix');
+    // Samma seed ska ge samma frågor hos båda spelarna — därför måste
+    // del-lägena vara identiska. Tvinga mix (roterar alla varianter)
+    // och återställ spelarens eget läge när loppet är över.
+    if (state.clockSubMode !== 'mix') setClockSubMode('mix');
+    if (state.fracSubMode !== 'mix') setFracSubMode('mix');
+    if (state.chartSubMode !== 'mix') setChartSubMode('mix');
     countdownThen(startBattleRun);
 }
 
@@ -679,11 +696,18 @@ function beginLiveRace() {
         topic: race.topic,
         difficulty: race.difficulty,
         prevDifficulty: state.difficulty,
-        prevClockSubMode: state.clockSubMode
+        prevClockSubMode: state.clockSubMode,
+        prevFracSubMode: state.fracSubMode,
+        prevChartSubMode: state.chartSubMode
     };
     state.levelStepKey = '';
     if (state.difficulty !== race.difficulty) window.setDifficulty(race.difficulty);
-    if (state.clockSubMode === 'sandbox') setClockSubMode('mix');
+    // Samma seed ska ge samma frågor hos båda spelarna — därför måste
+    // del-lägena vara identiska. Tvinga mix (roterar alla varianter)
+    // och återställ spelarens eget läge när loppet är över.
+    if (state.clockSubMode !== 'mix') setClockSubMode('mix');
+    if (state.fracSubMode !== 'mix') setFracSubMode('mix');
+    if (state.chartSubMode !== 'mix') setChartSubMode('mix');
     countdownThen(startBattleRun);
 }
 
