@@ -316,9 +316,10 @@ function draw() {
     ctx.fillStyle = '#65a30d';
     ctx.fillRect(-10, 372, w + 20, h - 372 + 10);
     ctx.fillStyle = '#4d7c0f';
+    const period = w + 60;
     for (let i = 0; i < 30; i++) {
-        const gx = ((i * 60 - R.dist % 60 * 1) % (w + 60) + w + 60) % (w + 60) - 30;
-        ctx.fillRect(gx - R.dist % 60 + 30, 380, 5, 12);
+        const gx = (((i * 60 - R.dist) % period) + period) % period - 30;
+        ctx.fillRect(gx, 380, 5, 12);
     }
     // hinder
     for (const o of R.obstacles) drawObstacle(o);
