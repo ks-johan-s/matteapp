@@ -60,7 +60,7 @@ export const LEVEL_MODULES = {
     mul: {
         title: 'Multiplikation', icon: '✖️',
         steps: [
-            { icon: '🧠', label: 'Huvudräkning', desc: 'Träna tabellerna', demo: true, apply: () => { setMultMissing(false); return 'mult'; } },
+            { icon: '🧠', label: 'Huvudräkning', desc: 'Träna tabellerna', demo: true, play: 'mult-rows', apply: () => { setMultMissing(false); return 'mult'; } },
             { icon: '📝', label: 'Uppställning', desc: 'Skriv siffrorna i rutor', demo: true, apply: () => { setAlgoOp('mul'); state.algoLevel = 'plain'; setAlgoSheetMode('guided'); return 'algo'; } },
             { icon: '🔥', label: 'Uppställning med minnessiffra', desc: 'Öva att växla tiotal', demo: true, apply: () => { setAlgoOp('mul'); state.algoLevel = 'carry'; setAlgoSheetMode('guided'); return 'algo'; } },
             { icon: '🧮', label: 'Uppställning × 2 siffror', desc: 'Delresultat + addition', demo: true, apply: () => { setAlgoOp('mul'); state.algoLevel = 'mul2'; setAlgoSheetMode('guided'); return 'algo'; } },

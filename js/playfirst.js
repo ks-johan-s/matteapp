@@ -15,6 +15,7 @@ export function playExplore(key) {
     document.body.style.overflow = 'hidden';
     if (key === 'pv-fusion') startFusion(card);
     if (key === 'frac-smash') startSmashIntro(card);
+    if (key === 'mult-rows') startRowsIntro(card);
 }
 
 export function closePlay() {
@@ -320,4 +321,130 @@ export function smashToPractice() {
     closePlay();
     window.setFracSubMode?.('frac');
     window.navigateTo?.('frac');
+}
+
+
+/* ---------- Radbygget: multiplikation ---------- */
+// Bygg lika långa rader av prickar. Upptäckten: upprepad addition ÄR
+// multiplikation — och när hela bygget vrids: samma prickar, men
+// raderna och antalen byter plats! (kommutativiteten)
+
+function startRowsIntro(card) {
+    play = { kind: 'mult-rows', phase: 'intro' };
+    card.innerHTML = `
+    <div class="play-wrap play-wrap-rows">
+        <button onclick="closePlay()" class="play-close">✕</button>
+        <div class="text-center py-10 px-4">
+            <div class="text-6xl mb-4">🔴</div>
+            <h2 class="text-2xl font-black text-rose-900 mb-2">Radbygget</h2>
+            <p class="text-rose-800 font-bold mb-1">Bygg rader med prickar — alla rader måste vara <strong>lika långa</strong>!</p>
+            <p class="text-rose-700 text-sm mb-6">Hur många prickar blir det totalt? Och vad händer om du vrider hela bygget?</p>
+            <button onclick="rowsBegin()" class="play-big-btn play-big-btn-rose">Börja bygga! 🖐️</button>
+        </div>
+    </div>`;
+    say('Radbygget! Bygg rader med prickar — alla rader ska vara lika långa. Vad händer om du vrider hela bygget?');
+}
+
+export function rowsBegin() {
+    playSound('click');
+    play.perRow = 3 + Math.floor(Math.random() * 3); // 3–5 prickar per rad
+    play.rows = 0;
+    play.flipped = false;
+    play.phase = 'build';
+    renderRows();
+    say(`Varje rad får ${play.perRow} prickar. Tryck på plusknappen för att lägga till en rad!`);
+}
+
+function renderRows() {
+    const card = document.getElementById('play-card');
+    const { perRow, rows, flipped } = play;
+    const total = perRow * rows;
+    const cols = flipped ? rows : perRow;
+    const rowsCount = flipped ? perRow : rows;
+    const rowsHtml = Array.from({ length: rowsCount }, () =>
+        `<div class="rows-row">${'<div class="rows-dot"></div>'.repeat(cols)}</div>`).join('');
+    const canAdd = rows < 6;
+    const canFlip = rows >= 2;
+    const additionStr = rows > 0 ? Array(rows).fill(flipped ? rows : perRow).join(' + ') : '';
+    const body = `
+    <div class="text-center px-4 pb-5">
+        <div class="rows-equation">
+            ${rows === 0 ? '<span class="text-rose-700 text-sm font-bold">Lägg till din första rad!</span>'
+                : flipped
+                    ? `<span class="fe-part fe-rod">${rowsCount} × ${cols}</span><span class="fe-op">=</span><span class="fe-part fe-total">${total}</span>`
+                    : rows === 1
+                        ? `<span class="fe-part fe-one">${perRow}</span>`
+                        : `<span class="fe-add">${additionStr}</span><span class="fe-op">=</span><span class="fe-part fe-total">${total}</span><span class="rows-mult-hint">det är ju <strong>${rows} × ${perRow}</strong>!</span>`}
+        </div>
+        <div class="rows-grid ${flipped ? 'rows-grid-flip' : ''}">${rowsHtml}</div>
+        <div class="flex gap-3 justify-center mt-4 flex-wrap">
+            ${canAdd ? `<button onclick="rowsAdd()" class="play-secondary-btn rows-add-btn">＋ Lägg till rad (${perRow} prickar)</button>` : ''}
+            ${canFlip ? `<button onclick="rowsFlip()" class="play-secondary-btn">🔄 Vrid bygget!</button>` : ''}
+        </div>
+        ${rows >= 3 ? `<div class="mt-4"><button onclick="rowsFinish()" class="play-big-btn play-big-btn-rose">Vad upptäckte jag? 🤔</button></div>` : ''}
+    </div>`;
+    card.innerHTML = `
+    <div class="play-wrap play-wrap-rows">
+        <button onclick="closePlay()" class="play-close">✕</button>
+        <h2 class="text-xl font-black text-rose-900 text-center pt-5 pb-1">🔴 Radbygget</h2>
+        ${body}
+    </div>`;
+}
+
+export function rowsAdd() {
+    if (!play || play.rows >= 6) return;
+    play.rows += 1;
+    play.flipped = false;
+    playSound('click');
+    renderRows();
+    const last = document.querySelector('.rows-row:last-child');
+    last?.classList.add('rows-row-pop');
+}
+
+export function rowsFlip() {
+    play.flipped = !play.flipped;
+    playSound('correct');
+    renderRows();
+    const grid = document.querySelector('.rows-grid');
+    grid?.classList.add('rows-grid-spin');
+    if (play.flipped) say(`Titta! Samma prickar — men nu är det ${play.perRow} rader med ${play.rows} i varje. Det blev samma antal!`);
+}
+
+export function rowsFinish() {
+    playSound('fanfare');
+    const { perRow, rows } = play;
+    const total = perRow * rows;
+    const card = document.getElementById('play-card');
+    card.innerHTML = `
+    <div class="play-wrap play-wrap-rows">
+        <button onclick="closePlay()" class="play-close">✕</button>
+        <div class="text-center py-8 px-4">
+            <div class="text-5xl mb-3">🎉</div>
+            <h2 class="text-2xl font-black text-rose-900 mb-4">Du upptäckte multiplikationen!</h2>
+            <div class="fusion-final-eq" style="color:#881337">
+                <span class="fe-part fe-rod">${rows} × ${perRow}</span> =
+                <span class="fe-part fe-rod">${perRow} × ${rows}</span> =
+                <span class="fe-part fe-total">${total}</span>
+            </div>
+            <div class="max-w-sm mx-auto text-left mt-4 mb-5 space-y-2">
+                <p class="text-rose-900 font-bold text-sm">➕ Att lägga <strong>${perRow} + ${perRow} + ${perRow}…</strong> ${rows} gånger är tröttsamt — multiplikation är genvägen: <strong>${rows} × ${perRow}</strong>!</p>
+                <p class="text-rose-900 font-bold text-sm">🔄 Och du såg det med egna ögon: <strong>${rows} × ${perRow}</strong> och <strong>${perRow} × ${rows}</strong> är SAMMA antal — bara bygget som vridits!</p>
+            </div>
+            <div class="flex flex-wrap gap-3 justify-center">
+                <button onclick="rowsAgain()" class="play-secondary-btn">Bygg igen 🔁</button>
+                <button onclick="rowsToPractice()" class="play-big-btn play-big-btn-rose">Öva multiplikation →</button>
+            </div>
+        </div>
+    </div>`;
+    say(`${rows} gånger ${perRow} är samma som ${perRow} gånger ${rows} — alltid ${total}! Du upptäckte multiplikationens stora hemlighet!`);
+}
+
+export function rowsAgain() {
+    playSound('click');
+    rowsBegin();
+}
+
+export function rowsToPractice() {
+    closePlay();
+    window.navigateTo?.('mult');
 }
