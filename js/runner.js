@@ -103,6 +103,13 @@ function tick() {
     R.slowmo = slowmo;
     R.dist += eff;
     for (const c of R.clouds) { c.x -= eff * 0.15; if (c.x < -120) c.x = R.w + 120; }
+    // fåglar — liv i skyn
+    if (R.birdTimer-- <= 0) {
+        R.birds.push({ x: R.w + 40, y: 50 + Math.random() * 130, spd: 1.6 + Math.random() * 1.4, flap: Math.random() * 6 });
+        R.birdTimer = 400 + Math.random() * 500;
+    }
+    for (const b of R.birds) { b.x -= b.spd; b.flap += 0.15; }
+    R.birds = R.birds.filter(b => b.x > -40);
     if (R.levelBannerT > 0) R.levelBannerT -= 1;
     const frozen = R.levelBannerT > 40; // kort andningspaus vid nivåkiftet
     for (const o of R.obstacles) { if (!frozen) o.x -= eff; }
@@ -290,10 +297,18 @@ function draw() {
     ctx.save();
     if (R.shakeT > 0) ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 5);
     // himmel
+    // himlen skiftar subtilt per nivå: dagsljus → guldgul → solnedgång
+    const skyThemes = [
+        ['#7dd3fc', '#bae6fd', '#dbeafe'],
+        ['#60a5fa', '#a5d8ff', '#fef3c7'],
+        ['#818cf8', '#c4b5fd', '#fed7aa'],
+        ['#c084fc', '#f0abfc', '#fecaca']
+    ];
+    const theme = skyThemes[Math.min(skyThemes.length - 1, Math.floor((R.level - 1) / 2))];
     const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#7dd3fc');
-    sky.addColorStop(0.62, '#bae6fd');
-    sky.addColorStop(1, '#dbeafe');
+    sky.addColorStop(0, theme[0]);
+    sky.addColorStop(0.62, theme[1]);
+    sky.addColorStop(1, theme[2]);
     ctx.fillStyle = sky;
     ctx.fillRect(-10, -10, w + 20, h + 20);
     // sol
@@ -307,6 +322,17 @@ function draw() {
         ctx.ellipse(c.x + 26 * c.s, c.y + 5 * c.s, 30 * c.s, 14 * c.s, 0, 0, 7);
         ctx.ellipse(c.x - 26 * c.s, c.y + 6 * c.s, 26 * c.s, 12 * c.s, 0, 0, 7);
         ctx.fill();
+    }
+    // fåglar — enkla v-formade streck som flaxar
+    ctx.strokeStyle = 'rgba(51, 65, 85, 0.7)';
+    ctx.lineWidth = 2.5;
+    for (const b of R.birds) {
+        const flapY = Math.sin(b.flap) * 4;
+        ctx.beginPath();
+        ctx.moveTo(b.x - 8, b.y);
+        ctx.quadraticCurveTo(b.x - 3, b.y - 5 - flapY, b.x, b.y);
+        ctx.quadraticCurveTo(b.x + 3, b.y - 5 - flapY, b.x + 8, b.y);
+        ctx.stroke();
     }
     // kullar (parallax)
     ctx.fillStyle = '#86efac';
@@ -327,6 +353,43 @@ function draw() {
     for (let i = 0; i < 30; i++) {
         const gx = (((i * 60 - R.dist) % period) + period) % period - 30;
         ctx.fillRect(gx, 380, 5, 12);
+    }
+    // dekorationer: blommor, svampar och tuvor — fasta platser i världen
+    // (pseudo-slumpade utifrån index så samma värld rullar förbi)
+    const decoPeriod = w + 200;
+    for (let i = 0; i < 14; i++) {
+        const seed = (i * 137) % 11;
+        const gx = (((i * 173 + seed * 40 - R.dist) % decoPeriod) + decoPeriod) % decoPeriod - 60;
+        const gy = 372;
+        if (seed % 3 === 0) {
+            // blomma
+            ctx.fillStyle = '#16a34a';
+            ctx.fillRect(gx, gy - 12, 3, 12);
+            ctx.fillStyle = ['#f472b6', '#fbbf24', '#a78bfa'][seed % 3];
+            for (let p = 0; p < 5; p++) {
+                const a = (p / 5) * Math.PI * 2;
+                ctx.beginPath();
+                ctx.arc(gx + 1 + Math.cos(a) * 5, gy - 14 + Math.sin(a) * 5, 3.4, 0, 7);
+                ctx.fill();
+            }
+            ctx.fillStyle = '#fef3c7';
+            ctx.beginPath(); ctx.arc(gx + 1, gy - 14, 3, 0, 7); ctx.fill();
+        } else if (seed % 3 === 1) {
+            // svamp
+            ctx.fillStyle = '#fef3c7';
+            ctx.fillRect(gx, gy - 8, 6, 8);
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath(); ctx.arc(gx + 3, gy - 8, 8, Math.PI, 0); ctx.fill();
+        } else {
+            // grästuva
+            ctx.strokeStyle = '#3f6212';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(gx, gy); ctx.quadraticCurveTo(gx - 2, gy - 10, gx - 5, gy - 13);
+            ctx.moveTo(gx + 3, gy); ctx.quadraticCurveTo(gx + 4, gy - 11, gx + 7, gy - 14);
+            ctx.moveTo(gx + 6, gy); ctx.quadraticCurveTo(gx + 8, gy - 8, gx + 11, gy - 10);
+            ctx.stroke();
+        }
     }
     // hinder
     for (const o of R.obstacles) drawObstacle(o);
