@@ -85,6 +85,94 @@ export function generateComboQuestion() {
     const visual = state.difficulty === 'easy' ? 'piles'
         : state.difficulty === 'medium' ? (Math.random() < 0.5 ? 'piles' : 'tray')
         : (Math.random() < 0.5 ? 'tray' : 'none');
+
+    // Baklängesriktningen: delen är känd, HELHETEN ska hittas.
+    // "8 basketbollar är 1/4 av alla bollar i säcken — hur många finns det totalt?"
+    const inverse = Math.random() < (state.difficulty === 'easy' ? 0.3 : 0.45);
+    if (inverse) {
+        const part = num * perPile;   // det är den KÄNDA delen (framåtriktningens svar)
+        const whole = total;          // och totalen är nu det okända svaret
+        const frac = formatFractionHTML(num, den);
+        state.currentCombo = { num, den, total, perPile, answer: whole, part, item, inverse: true };
+
+        const invTemplates = [
+            `<strong>${part}</strong> ${item.noun} är ${frac} av alla ${item.noun} i säcken.<br>Hur många ${item.noun} finns det i säcken totalt?`,
+            `I lådan finns det ${item.noun}. <strong>${part}</strong> av dem utgör ${frac} av alla.<br>Hur många ${item.noun} finns det i lådan?`,
+            `<strong>${part}</strong> ${item.noun} utgör ${frac} av hela samlingen.<br>Hur många ${item.noun} finns det i samlingen?`
+        ];
+        document.getElementById('combo-question-text').innerHTML = invTemplates[randInt(0, invTemplates.length - 1)];
+
+        // Visual: de num kända högarna är öppna och räknbara, resten är mystiska ❓
+        let pilesHtml = '';
+        for (let p = 0; p < den; p++) {
+            const isKnown = p < num;
+            const itemsDisplay = perPile <= 6 ? item.emoji.repeat(perPile) : `${item.emoji} × ${perPile}`;
+            pilesHtml += isKnown ? `
+                <div class="pile-pop px-3 py-2 rounded-2xl border-2 bg-indigo-100 border-indigo-400" style="animation-delay:${p * 110}ms">
+                    <div class="text-base sm:text-lg font-display font-bold text-slate-900">${itemsDisplay}</div>
+                    <div class="text-[11px] font-extrabold text-indigo-900">Hög ${p + 1} – ${perPile} st</div>
+                </div>` : `
+                <div class="pile-pop px-3 py-2 rounded-2xl border-2 border-dashed bg-slate-50 border-slate-300" style="animation-delay:${p * 110}ms">
+                    <div class="text-base sm:text-lg font-display font-bold text-slate-300">❓</div>
+                    <div class="text-[11px] font-extrabold text-slate-400">Hög ${p + 1} – okänd!</div>
+                </div>`;
+        }
+        document.getElementById('combo-visual-container').innerHTML = `
+            <div class="flex flex-wrap justify-center gap-3">${pilesHtml}</div>
+            <div class="text-xs font-extrabold text-indigo-900 mt-2">Vi vet att ${num} ${num === 1 ? 'hög' : 'högar'} har ${part} st sammanlagt — men ALLA högar är lika stora!</div>`;
+
+        const unitHint = num === 1
+            ? `<p><strong>Steg 1:</strong> ${part} st är <strong>en enda del</strong> — varje hög har alltså <strong>${perPile} st</strong>!</p>`
+            : `<p><strong>Steg 1:</strong> ${part} st är <strong>${num} delar</strong> — varje del (hög) är ${part} ÷ ${num} = <strong>${perPile} st</strong>!</p>`;
+        setHintSteps('combo', [
+            `<p>Högar är alltid <strong>lika stora</strong> — annars vore det inte ${frac}! De ${num} öppna högarna berättar hur stor varje hög är.</p>`,
+            unitHint,
+            `<p><strong>Steg 2:</strong> helheten är alla <strong>${den} högar</strong>: ${den} × ${perPile} = <strong>${whole} st</strong>!</p>`
+        ]);
+
+        // Fällor: plus-fällan (lägg till nämnaren!), glömda divisionen (part × den), delen själv
+        const invTrapFeedback = {};
+        const addTrap = part + den;
+        invTrapFeedback[addTrap] = `🪤 Man kan inte bara lägga till ${den}! Tänk i högar: varje hög har ${perPile} st och det finns ${den} högar — multiplicera!`;
+        if (num > 1) {
+            const mulTrap = part * den;
+            invTrapFeedback[mulTrap] = `🪤 Nästan — men ${part} är ${num} delar, inte EN del! Räkna först ut vad en enda del är: ${part} ÷ ${num} = ${perPile}.`;
+        }
+        invTrapFeedback[part] = `🪤 ${part} är ju delen vi redan vet — frågan är hur många det finns <strong>totalt</strong>!`;
+        const invTraps = new Set([addTrap, part, whole - perPile, whole + perPile]);
+        if (num > 1) invTraps.add(part * den);
+        invTraps.delete(whole);
+        const invTrapArr = [...new Set([...invTraps])].filter(v => v > 0);
+        // Vid små nämnare kolliderar fällor ibland med svaret — toppa upp med närliggande
+        for (const f of [whole + perPile + den, whole * 2, Math.max(2, whole - perPile - 1), part + den + 2]) {
+            if (invTrapArr.length >= 3) break;
+            if (f > 0 && f !== whole && !invTrapArr.includes(f)) invTrapArr.push(f);
+        }
+        while (invTrapArr.length > 3) invTrapArr.splice(randInt(0, invTrapArr.length - 1), 1);
+
+        const optsEl = document.getElementById('combo-options');
+        const typeEl = document.getElementById('combo-type-wrap');
+        if (state.inputModes.combo === 'choice') {
+            optsEl.classList.remove('hidden');
+            typeEl.classList.add('hidden');
+            const shuffled = shuffleArray([whole, ...invTrapArr]);
+            state.currentCombo.choices = shuffled;
+            state.currentCombo.trapFeedback = invTrapFeedback;
+            optsEl.innerHTML = shuffled.map(v => `
+                <button onclick="checkComboChoice(${v})" class="btn-3d bg-white hover:bg-indigo-50 border-3 border-indigo-300 rounded-2xl py-4 font-display font-bold text-2xl text-slate-900">
+                    ${v} st
+                </button>`).join('');
+        } else {
+            optsEl.classList.add('hidden');
+            typeEl.classList.remove('hidden');
+            state.currentCombo.trapFeedback = invTrapFeedback;
+            const inp = document.getElementById('combo-type-input');
+            inp.value = '';
+            inp.focus();
+        }
+        return;
+    }
+
     const story = state.difficulty === 'easy' ? Math.random() < 0.3 : Math.random() < 0.55;
     state.currentCombo = { num, den, total, perPile, answer, item, visual };
     document.getElementById('combo-question-text').innerHTML = comboQuestionText(num, den, total, item, story);
@@ -151,7 +239,12 @@ export function checkComboChoice(val) {
         document.getElementById('combo-next-wrap').classList.remove('hidden');
     } else {
         resetStreak();
-        showFeedback('combo-feedback', false, '🤔 Räkna hur många som ligger i de markerade högarna!');
+        const cur = state.currentCombo;
+        const trapMsg = cur.trapFeedback && cur.trapFeedback[val];
+        const generic = cur.inverse
+            ? '🤔 Tänk på att alla högar är lika stora — hur många högar finns det totalt?'
+            : '🤔 Räkna hur många som ligger i de markerade högarna!';
+        showFeedback('combo-feedback', false, trapMsg || generic);
     }
 }
 
