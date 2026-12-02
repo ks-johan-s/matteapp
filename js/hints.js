@@ -77,10 +77,11 @@ export function renderHintBox(mod) {
 
     if (badgeEl) badgeEl.textContent = `Steg ${Math.min(shown, steps.length)} av ${steps.length}`;
     if (contentEl) {
-        const concept = moduleConcepts[mod]
+        const conceptText = moduleHintsData[mod + ':concept'] || moduleConcepts[mod];
+        const concept = conceptText
             ? `<div class="hint-step-card bg-violet-50 rounded-xl p-3 border border-violet-200 shadow-2xs">
                 <span class="inline-block px-2 py-0.5 rounded-md bg-violet-100 text-violet-900 text-[11px] font-extrabold mb-1">💭 Varför?</span>
-                <div>${moduleConcepts[mod]}</div>
+                <div>${conceptText}</div>
             </div>`
             : '';
         contentEl.innerHTML = concept + steps.slice(0, shown).map((s, idx) => `

@@ -168,6 +168,7 @@ export const LEVEL_MODULES = {
             { icon: '🖥️', label: 'Digital → Analog', desc: 'Vilken klocka visar tiden?', demo: true, apply: () => { setClockSubMode('digital'); return 'clock'; } },
             { icon: '💬', label: 'Med ord', desc: 'Kvart över, halv, kvart i…', demo: true, apply: () => { setClockSubMode('words'); return 'clock'; } },
             { icon: '⏩', label: 'Tidshopp', desc: 'Hur lång tid har gått?', apply: () => { setClockSubMode('jump'); return 'clock'; } },
+            { icon: '🔁', label: 'Tidsomvandling', desc: 'Timmar ↔ minuter ↔ sekunder', apply: () => { setClockSubMode('convert'); return 'clock'; } },
         ],
         explore: [
             { icon: '🖐️', label: 'Övningsklocka', apply: () => { setClockSubMode('sandbox'); return 'clock'; } },
