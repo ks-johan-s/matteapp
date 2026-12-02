@@ -1,3 +1,9 @@
+html, body {
+    /* Hjälptabellens drawer ligger överskjutande utanför högerkanten när den
+       är stängd — utan clip skapar den ~19px horisontell scroll på surfplattor.
+       clip (till skillnad från hidden) skapar ingen scrollcontainer. */
+    overflow-x: clip;
+}
 body {
     font-family: 'Nunito', sans-serif;
     background: linear-gradient(135deg, #fefce8 0%, #e0f2fe 50%, #fce7f3 100%);

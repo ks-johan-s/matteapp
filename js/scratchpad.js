@@ -44,7 +44,7 @@ export function buildScratchpadGrid() {
             const cellId = `sp-cell-${r}-${c}`;
             html += `
                 <div class="math-grid-cell ${hasLine ? 'math-grid-row-line' : ''}" style="width:44px;height:44px;">
-                    <input id="${cellId}" maxlength="2"
+                    <input id="${cellId}" maxlength="2" inputmode="decimal"
                         onfocus="state.lastFocusedCellId='${cellId}'"
                         onkeydown="handleSheetKeyDown(event, '${cellId}')"
                         oninput="handleSheetInput(this, ${r})"

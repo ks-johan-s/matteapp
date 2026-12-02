@@ -241,9 +241,9 @@ export function generateNp6Question() {
                 <div class="bg-white border-3 border-amber-300 rounded-2xl px-5 py-3 font-bold text-3xl text-slate-900">${fracHtml(pair.lo)}</div>
                 <span class="font-bold text-2xl text-slate-500">&lt;</span>
                 <div class="bg-violet-50 border-3 border-violet-400 rounded-2xl px-4 py-3 flex flex-col items-center">
-                    <input id="np6-bn" type="number" min="1" max="999" class="w-16 text-center font-bold text-2xl text-violet-900 bg-white border-2 border-violet-300 rounded-lg py-0.5" placeholder="?">
+                    <input id="np6-bn" type="number" inputmode="numeric" min="1" max="999" class="w-16 text-center font-bold text-2xl text-violet-900 bg-white border-2 border-violet-300 rounded-lg py-0.5" placeholder="?">
                     <div class="w-16 h-1 bg-violet-700 rounded my-1.5"></div>
-                    <input id="np6-bd" type="number" min="1" max="999" class="w-16 text-center font-bold text-2xl text-violet-900 bg-white border-2 border-violet-300 rounded-lg py-0.5" placeholder="?">
+                    <input id="np6-bd" type="number" inputmode="numeric" min="1" max="999" class="w-16 text-center font-bold text-2xl text-violet-900 bg-white border-2 border-violet-300 rounded-lg py-0.5" placeholder="?">
                 </div>
                 <span class="font-bold text-2xl text-slate-500">&lt;</span>
                 <div class="bg-white border-3 border-amber-300 rounded-2xl px-5 py-3 font-bold text-3xl text-slate-900">${fracHtml(pair.hi)}</div>

@@ -832,7 +832,7 @@ export function renderGuidedAlgoGrid() {
             html += `<div class="math-grid-cell text-slate-900 ${isDig(c) ? `pv-col-${place(c)}` : ''}">${isDig(c) ? `<span class="pv-num pv-${place(c)}">${aStr[c - 1]}</span>` : ''}</div>`;
         for (let c = 0; c < cols; c++) {
             if (c === digits + 1) {
-                html += `<div class="math-grid-cell"><input id="algo-mnote" maxlength="3" class="math-grid-input math-grid-carry-input" placeholder="+"></div>`;
+                html += `<div class="math-grid-cell"><input id="algo-mnote" maxlength="3" inputmode="numeric" class="math-grid-input math-grid-carry-input" placeholder="+"></div>`;
                 continue;
             }
             html += `<div class="math-grid-cell text-slate-900 ${isDig(c) ? `pv-col-${place(c)}` : ''}">${c === 0 ? `<span class="text-sky-600">×</span>` : `<span class="pv-num pv-${place(c)}">${bStr[c - 1]}</span>`}</div>`;
@@ -908,7 +908,7 @@ export function renderGuidedAlgoGrid() {
     for (let c = 0; c < cols; c++) {
         if (isMul && c === digits + 1) {
             // Minnessiffer-notering i marginalen – "till höger om uppställningen".
-            html += `<div class="math-grid-cell"><input id="algo-mnote" maxlength="3" class="math-grid-input math-grid-carry-input" placeholder="+"></div>`;
+            html += `<div class="math-grid-cell"><input id="algo-mnote" maxlength="3" inputmode="numeric" class="math-grid-input math-grid-carry-input" placeholder="+"></div>`;
             continue;
         }
         const place = c === 0 ? 0 : Math.pow(10, digits - c);
