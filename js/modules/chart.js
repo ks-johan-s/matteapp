@@ -10,7 +10,7 @@ import { renderBarChartSVG, renderPieChartSVG, renderLineChartSVG } from '../vis
 export function setChartSubMode(mode) {
     playSound('click');
     state.chartSubMode = mode;
-    ['mix', 'read', 'diff'].forEach(m => {
+    ['mix', 'read', 'diff', 'prop'].forEach(m => {
         const btn = document.getElementById(`chart-sub-${m}`);
         if (!btn) return;
         btn.className = 'px-3 py-1 rounded-xl text-xs sm:text-sm font-extrabold ' +
@@ -69,9 +69,10 @@ export function generateChartQuestion() {
     const items = theme.items;
 
     let mode = state.chartSubMode;
-    if (mode === 'mix') mode = ['read', 'diff', 'pie', 'line'][randInt(0, 3)];
+    if (mode === 'mix') mode = ['read', 'diff', 'pie', 'line', 'prop'][randInt(0, 4)];
     if (mode === 'pie') return genPieChart();
     if (mode === 'line') return genLineChart();
+    if (mode === 'prop') return genPropChart();
 
     let qText = '', answer = 0, badge = '', hints = [];
 
@@ -159,8 +160,8 @@ export function generateChartQuestion() {
     mountChart(badge, qText, answer, hints, renderBarChartSVG(theme.title, items));
 }
 
-function mountChart(badge, qText, answer, hints, visualHTML) {
-    state.currentChart = { answer };
+function mountChart(badge, qText, answer, hints, visualHTML, extra) {
+    state.currentChart = { answer, ...(extra || {}) };
     document.getElementById('chart-mode-badge').textContent = badge;
     document.getElementById('chart-question-text').textContent = qText;
     document.getElementById('chart-visual-container').innerHTML = visualHTML;
@@ -172,12 +173,15 @@ function mountChart(badge, qText, answer, hints, visualHTML) {
         optsEl.classList.remove('hidden');
         typeEl.classList.add('hidden');
         const set = new Set([answer]);
+        if (extra && extra.choices) extra.choices.forEach(c => set.add(c));
         let guard = 0;
         while (set.size < 4 && guard++ < 200) {
             const cand = answer + [-3, -2, -1, 1, 2, 3, 4][randInt(0, 6)];
             set.add(cand);
         }
-        optsEl.innerHTML = shuffleArray([...set]).map(v => `
+        const arr = shuffleArray([...set]).slice(0, 4);
+        if (!arr.includes(answer)) arr[randInt(0, 3)] = answer;
+        optsEl.innerHTML = shuffleArray(arr).map(v => `
             <button onclick="checkChartChoice(${v})" class="btn-3d bg-white hover:bg-purple-50 border-3 border-purple-300 rounded-2xl py-4 font-display font-bold text-2xl text-slate-900">
                 ${v}
             </button>
@@ -307,6 +311,150 @@ function genLineChart() {
 }
 
 
+/* ---------- Proportionalitet: linje genom origo ---------- */
+// x-axeln = antal, y-axeln = kostnad/mängd. Linjen genom origo ÄR sambandet.
+function propGraphSVG({ u, xmax, n1, c1, showPointValues, xLabel, yLabel }) {
+    const W = 330, H = 235, padL = 44, padB = 36, padT = 14, padR = 14;
+    const iw = W - padL - padR, ih = H - padT - padB;
+    const ymax = u * xmax;
+    const X = x => padL + (x / xmax) * iw;
+    const Y = y => padT + ih - (y / ymax) * ih;
+    let s = `<svg viewBox="0 0 ${W} ${H}" style="width:min(330px,100%)" xmlns="http://www.w3.org/2000/svg">`;
+    for (let x = 0; x <= xmax; x++) {
+        s += `<line x1="${X(x)}" y1="${padT}" x2="${X(x)}" y2="${padT + ih}" stroke="#e2e8f0" stroke-width="1"/>`;
+        s += `<text x="${X(x)}" y="${padT + ih + 15}" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">${x}</text>`;
+    }
+    for (let x = 0; x <= xmax; x++) {
+        const y = u * x;
+        s += `<line x1="${padL}" y1="${Y(y)}" x2="${padL + iw}" y2="${Y(y)}" stroke="#e2e8f0" stroke-width="1"/>`;
+        if (x % 2 === 0) s += `<text x="${padL - 6}" y="${Y(y) + 4}" text-anchor="end" font-size="11" font-weight="700" fill="#64748b">${y}</text>`;
+    }
+    s += `<line x1="${padL}" y1="${padT + ih}" x2="${padL + iw}" y2="${padT + ih}" stroke="#475569" stroke-width="2"/>`;
+    s += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + ih}" stroke="#475569" stroke-width="2"/>`;
+    // Sambandet: linjen genom origo
+    s += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(xmax)}" y2="${Y(ymax)}" stroke="#8b5cf6" stroke-width="3.5" stroke-linecap="round"/>`;
+    for (let x = 1; x <= xmax; x++) {
+        const y = u * x;
+        s += `<circle cx="${X(x)}" cy="${Y(y)}" r="4" fill="#8b5cf6" stroke="#fff" stroke-width="1.5"/>`;
+        if (showPointValues) s += `<text x="${X(x)}" y="${Y(y) - 8}" text-anchor="middle" font-size="10" font-weight="800" fill="#6d28d9">${y}</text>`;
+    }
+    // Den givna punkten är ringad och märkt — det är informationen eleven har
+    s += `<circle cx="${X(n1)}" cy="${Y(c1)}" r="8" fill="none" stroke="#0284c7" stroke-width="3"/>`;
+    const lx = Math.min(X(n1) + 12, W - 96);
+    s += `<text x="${lx}" y="${Y(c1) - 10}" font-size="11" font-weight="800" fill="#0369a1">${n1} ${xLabel} = ${c1} ${yLabel}</text>`;
+    // axelbenämningar
+    s += `<text x="${padL + iw / 2}" y="${H - 2}" text-anchor="middle" font-size="11" font-weight="800" fill="#475569">antal (${xLabel})</text>`;
+    s += `<text x="12" y="${padT + ih / 2}" text-anchor="middle" font-size="11" font-weight="800" fill="#475569" transform="rotate(-90 12 ${padT + ih / 2})">${yLabel}</text>`;
+    return s + '</svg>';
+}
+
+const PROP_SCENARIOS = [
+    { icon: '🍬', xLabel: 'kg', yUnit: 'kr', uMin: 20, uMax: 50,
+      fwd: (n1, c1, n2) => `${n1} kg godis kostar ${c1} kr. Vad kostar ${n2} kg?`,
+      inv: (n1, c1, y2) => `${n1} kg godis kostar ${c1} kr. Hur många kg godis får man för ${y2} kr?`,
+      perWhat: 'per kg' },
+    { icon: '🍎', xLabel: 'st', yUnit: 'kr', uMin: 2, uMax: 6,
+      fwd: (n1, c1, n2) => `${n1} äpplen kostar ${c1} kr. Vad kostar ${n2} äpplen?`,
+      inv: (n1, c1, y2) => `${n1} äpplen kostar ${c1} kr. Hur många äpplen får man för ${y2} kr?`,
+      perWhat: 'per äpple' },
+    { icon: '🧃', xLabel: 'liter', yUnit: 'kr', uMin: 8, uMax: 15,
+      fwd: (n1, c1, n2) => `${n1} liter juice kostar ${c1} kr. Vad kostar ${n2} liter?`,
+      inv: (n1, c1, y2) => `${n1} liter juice kostar ${c1} kr. Hur många liter juice får man för ${y2} kr?`,
+      perWhat: 'per liter' },
+    { icon: '🎟️', xLabel: 'st', yUnit: 'kr', uMin: 10, uMax: 25,
+      fwd: (n1, c1, n2) => `${n1} biljetter till simhallen kostar ${c1} kr. Vad kostar ${n2} biljetter?`,
+      inv: (n1, c1, y2) => `${n1} biljetter till simhallen kostar ${c1} kr. Hur många biljetter får man för ${y2} kr?`,
+      perWhat: 'per biljett' },
+    { icon: '🍕', xLabel: 'st', yUnit: 'bitar', uMin: 4, uMax: 8, noMoney: true,
+      fwd: (n1, c1, n2) => `På ${n1} pizzor går det ${c1} bitar. Hur många bitar går det på ${n2} pizzor?`,
+      inv: (n1, c1, y2) => `På ${n1} pizzor går det ${c1} bitar. Hur många pizzor behövs för ${y2} bitar?`,
+      perWhat: 'per pizza' },
+    { icon: '🍬', xLabel: 'st', yUnit: 'kulor', uMin: 8, uMax: 15, noMoney: true,
+      fwd: (n1, c1, n2) => `I ${n1} påsar finns det ${c1} kulor. Hur många kulor finns det i ${n2} påsar?`,
+      inv: (n1, c1, y2) => `I ${n1} påsar finns det ${c1} kulor. Hur många påsar behövs för ${y2} kulor?`,
+      perWhat: 'per påse' }
+];
+
+function genPropChart() {
+    const diff = state.difficulty;
+    const scen = PROP_SCENARIOS[randInt(0, PROP_SCENARIOS.length - 1)];
+    const money = !scen.noMoney;
+
+    let n1, n2, inverse;
+    if (diff === 'easy') {
+        n1 = 1;
+        n2 = randInt(2, 5);
+        inverse = false;
+    } else if (diff === 'medium') {
+        n1 = randInt(3, 6);
+        do { n2 = randInt(5, 9); } while (n2 === n1);
+        inverse = Math.random() < 0.3;
+    } else {
+        n1 = randInt(3, 8);
+        do { n2 = randInt(6, 12); } while (n2 === n1);
+        inverse = Math.random() < 0.5;
+    }
+    const u = randInt(scen.uMin, scen.uMax);
+    const c1 = u * n1;
+    const xmax = Math.max(n1, n2) + 2;
+    const answer = inverse ? n2 : u * n2;
+    const y2 = u * n2;
+
+    const qText = inverse ? scen.inv(n1, c1, y2) : scen.fwd(n1, c1, n2);
+    const badge = inverse ? '📉 Proportionalitet — baklänges' : '📈 Proportionalitet';
+
+    const visual = `<div class="flex flex-col items-center gap-1">
+        ${propGraphSVG({ u, xmax, n1, c1, showPointValues: diff === 'easy', xLabel: scen.xLabel, yLabel: scen.yUnit })}
+        <div class="text-[11px] font-extrabold text-purple-800">Linjen visar sambandet — den går alltid genom 0 (0 ${scen.xLabel} kostar 0!)</div>
+    </div>`;
+
+    // Ledtrådar: enhetsmetoden först, grafstrategin som stöd
+    const unitStep = inverse
+        ? `<p><strong>Steg 1:</strong> räkna ut vad EN ${scen.xLabel} kostar/ger: ${c1} ÷ ${n1} = <strong>${u} ${scen.yUnit} ${scen.perWhat}</strong>.</p>`
+        : `<p><strong>Steg 1:</strong> räkna ut vad EN ${scen.xLabel} kostar: ${c1} ÷ ${n1} = <strong>${u} ${scen.yUnit} ${scen.perWhat}</strong>.</p>`;
+    const solveStep = inverse
+        ? `<p><strong>Steg 2:</strong> hur många ${u}-${scen.yUnit}-bitar ryms i ${y2}? ${y2} ÷ ${u} = <strong>${answer}</strong>!</p>
+           <p class="mt-1 text-purple-900">Kolla i grafen: vid linjen är ${y2} ${scen.yUnit} exakt vid ${answer} ${scen.xLabel}.</p>`
+        : `<p><strong>Steg 2:</strong> multiplicera! ${n2} × ${u} = <strong>${answer} ${scen.yUnit}</strong>!</p>
+           <p class="mt-1 text-purple-900">Kolla i grafen: linjen vid ${n2} ${scen.xLabel} ligger exakt på ${answer}.</p>`;
+    const hints = [
+        `<p>Nyckeln är att det är <strong>lika mycket ${scen.perWhat}</strong> hela tiden — det är därför linjen är rak genom origo!</p>`,
+        unitStep,
+        solveStep
+    ];
+
+    // Fällor: den additiva missuppfattningen är den stora —
+    // "5 fler äpplen" betyder INTE "5 kr till"!
+    const trapFeedback = {};
+    const traps = new Set();
+    if (!inverse && n2 > n1) {
+        const addTrap = c1 + (n2 - n1);
+        traps.add(addTrap);
+        trapFeedback[addTrap] = `🪤 Det där är plus-fällan! ${n2 - n1} fler kostar inte ${n2 - n1} ${scen.yUnit} — varje ${scen.xLabel} kostar ju ${u} ${scen.yUnit}! ${n2 - n1} extra kostar ${n2 - n1} × ${u} = ${(n2 - n1) * u} ${scen.yUnit}.`;
+    }
+    if (!inverse && n2 < n1) {
+        const addTrap = c1 - (n1 - n2);
+        traps.add(addTrap);
+        trapFeedback[addTrap] = `🪤 Det där är minus-fällan! ${n1 - n2} färre betyder inte ${n1 - n2} ${scen.yUnit} mindre — varje ${scen.xLabel} kostar ju ${u} ${scen.yUnit}!`;
+    }
+    if (!inverse) {
+        traps.add(c1 + n2);
+        traps.add(u * (n2 + 1));
+        if (n2 > 1) traps.add(u * (n2 - 1));
+        traps.add(c1 * 2);
+    } else {
+        traps.add(y2 - c1);
+        traps.add(n2 + 1);
+        if (n2 > 1) traps.add(n2 - 1);
+        traps.add(n1 * 2);
+    }
+    traps.delete(answer);
+    const trapArr = [...new Set([...traps])].filter(v => v > 0);
+    while (trapArr.length > 3) trapArr.splice(randInt(0, trapArr.length - 1), 1);
+
+    mountChart(badge, qText, answer, hints, visual, { choices: trapArr, trapFeedback, kind: 'prop' });
+}
+
 export function checkChartChoice(val) {
     if (!document.getElementById('chart-next-wrap').classList.contains('hidden')) return;
     const { answer } = state.currentChart;
@@ -316,7 +464,11 @@ export function checkChartChoice(val) {
         document.getElementById('chart-next-wrap').classList.remove('hidden');
     } else {
         resetStreak();
-        showFeedback('chart-feedback', false, `🤔 Inte riktigt ${val} – följ stapelns topp ut till siffrorna till vänster!`);
+        const trapMsg = state.currentChart.trapFeedback && state.currentChart.trapFeedback[val];
+        const generic = state.currentChart.kind === 'prop'
+            ? `🤔 Inte riktigt ${val} – räkna ut vad EN kostar först, eller läs av linjen i grafen!`
+            : `🤔 Inte riktigt ${val} – följ stapelns topp ut till siffrorna till vänster!`;
+        showFeedback('chart-feedback', false, trapMsg || generic);
     }
 }
 

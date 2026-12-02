@@ -239,6 +239,7 @@ export const LEVEL_MODULES = {
             { icon: '⚖️', label: 'Jämför & Totalt', desc: 'Skillnader och summor', apply: () => { setChartSubMode('diff'); return 'chart'; } },
             { icon: '🥧', label: 'Cirkeldiagram', desc: 'Andelar av en helhet', demo: true, apply: () => { setChartSubMode('pie'); return 'chart'; } },
             { icon: '📈', label: 'Linjediagram', desc: 'Temperatur över en vecka', demo: true, apply: () => { setChartSubMode('line'); return 'chart'; } },
+            { icon: '📐', label: 'Proportionalitet', desc: 'Samband och grafer', apply: () => { setChartSubMode('prop'); return 'chart'; } },
         ],
         explore: [
             { icon: '🎲', label: 'Blandat', apply: () => { setChartSubMode('mix'); return 'chart'; } },
