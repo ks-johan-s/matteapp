@@ -142,6 +142,7 @@ export const LEVEL_MODULES = {
             { icon: '👯', label: 'Bråktvillingar', apply: () => { setFracSubMode('twins'); return 'frac'; } },
             { icon: '💯', label: 'Procent (%)', apply: () => { setFracSubMode('percent'); return 'frac'; } },
             { icon: '💰', label: 'Procent av', apply: () => { setFracSubMode('percentof'); return 'frac'; } },
+            { icon: '📈', label: 'Förändring (%)', apply: () => { setFracSubMode('change'); return 'frac'; } },
             { icon: '🎲', label: 'Blandat', apply: () => { setFracSubMode('mix'); return 'frac'; } },
         ],
     },

@@ -99,7 +99,8 @@ export function styleNumbersIn(el) {
     while (walker.nextNode()) nodes.push(walker.currentNode);
     nodes.forEach(n => {
         const frag = document.createDocumentFragment();
-        n.nodeValue.split(/(\d+(?:[.,]\d+)?)/g).forEach(part => {
+        // Tusental med mellanslag ("27 000") ska bli EN plupp, inte två.
+        n.nodeValue.split(/(\d{1,3}(?: \d{3})+|\d+(?:[.,]\d+)?)/g).forEach(part => {
             if (/^\d/.test(part)) {
                 const s = document.createElement('span');
                 s.className = 'qnum';

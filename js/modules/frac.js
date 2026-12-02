@@ -7,7 +7,7 @@ import { renderPizzaSVG , divStackHTML} from '../visuals.js';
 export function setFracSubMode(mode) {
     playSound('click');
     state.fracSubMode = mode;
-    ['mix', 'frac', 'mixed', 'twins', 'percent', 'percentof', 'arith'].forEach(m => {
+    ['mix', 'frac', 'mixed', 'twins', 'percent', 'percentof', 'change', 'arith'].forEach(m => {
         const btn = document.getElementById(`frac-sub-${m}`);
         if (!btn) return;
         btn.className = 'px-3 py-1 rounded-xl text-xs sm:text-sm font-extrabold ' +
@@ -25,7 +25,7 @@ export function generateFracQuestion() {
     document.getElementById('frac-type-pct-wrap').classList.add('hidden');
 
     let mode = state.fracSubMode;
-    if (mode === 'mix') mode = ['frac', 'mixed', 'twins', 'percent', 'percentof', 'arith'][randInt(0, 5)];
+    if (mode === 'mix') mode = ['frac', 'mixed', 'twins', 'percent', 'percentof', 'change', 'arith'][randInt(0, 6)];
 
     const toggleWrap = document.getElementById('frac-input-mode-toggle');
     const optsEl = document.getElementById('frac-options');
@@ -315,6 +315,109 @@ export function generateFracQuestion() {
             document.getElementById('frac-input-den').value = '';
             document.getElementById('frac-input-num').focus();
         }
+    } else if (mode === 'change') {
+        const isInc = Math.random() < 0.5;
+        const pctPool = state.difficulty === 'easy' ? [10, 50]
+            : state.difficulty === 'medium' ? [10, 20, 25, 50]
+            : [5, 10, 15, 20, 25, 30, 75];
+        const pct = pctPool[randInt(0, pctPool.length - 1)];
+        const fmtKr = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+
+        const incScenarios = [
+            { big: true, unit: 'kr', txt: (A, p) => `Per tjänar <strong>${fmtKr(A)} kr</strong> i månaden. Han får <strong>${p} %</strong> löneökning.`, q: 'Vad blir hans nya lön?' },
+            { big: true, unit: 'kr', txt: (A, p) => `Elin tjänar <strong>${fmtKr(A)} kr</strong> i månaden. Hon får <strong>${p} %</strong> löneökning.`, q: 'Vad blir hennes nya lön?' },
+            { big: false, unit: 'kr', txt: (A, p) => `Priset på en cykel som kostade <strong>${fmtKr(A)} kr</strong> höjs med <strong>${p} %</strong>.`, q: 'Vad kostar cykeln nu?' },
+            { big: false, unit: 'medlemmar', txt: (A, p) => `I idrottsklubben finns <strong>${A} medlemmar</strong>. Antalet ökar med <strong>${p} %</strong>.`, q: 'Hur många medlemmar finns det i klubben nu?' }
+        ];
+        const decScenarios = [
+            { big: false, unit: 'kr', txt: (A, p) => `En tröja kostar <strong>${fmtKr(A)} kr</strong>. Den säljs med <strong>${p} %</strong> rabatt.`, q: 'Vad kostar tröjan nu?' },
+            { big: false, unit: 'kr', txt: (A, p) => `Ett tv-spel kostar <strong>${fmtKr(A)} kr</strong>. På rean är det <strong>${p} %</strong> rabatt.`, q: 'Vad kostar spelet nu?' },
+            { big: false, unit: 'kr', txt: (A, p) => `En biljett till konserten kostar <strong>${fmtKr(A)} kr</strong>. Priset sänks med <strong>${p} %</strong>.`, q: 'Vad kostar biljetten nu?' },
+            { big: false, unit: 'kr', txt: (A, p) => `En ryggsäck kostar <strong>${fmtKr(A)} kr</strong>. Den säljs med <strong>${p} %</strong> rabatt.`, q: 'Vad kostar ryggsäcken nu?' }
+        ];
+        const scen = (isInc ? incScenarios : decScenarios)[randInt(0, (isInc ? incScenarios : decScenarios).length - 1)];
+        // Belopp i hela hundratal (eller tusental för löner) så procentdelen alltid blir heltal
+        const amount = scen.big ? randInt(10, 30) * 1000 : randInt(2, 9) * 100;
+        const part = Math.round(amount * pct / 100);
+        const answer = isInc ? amount + part : amount - part;
+
+        document.getElementById('frac-mode-badge').textContent = isInc ? '📈 Procentuell ökning' : '📉 Procentuell minskning';
+        document.getElementById('frac-question-text').innerHTML = `${scen.txt(amount, pct)}<br><span class="text-pink-800">${scen.q}</span>`;
+
+        // Stapelvisual: ökning = grön bit växer på, minskning = röd bit försvinner
+        visEl.innerHTML = `
+            <div class="w-full max-w-xl mx-auto">
+                ${isInc ? `
+                <div class="flex h-16 rounded-2xl overflow-hidden border-2 border-emerald-300 shadow-sm text-center">
+                    <div class="bg-amber-300 flex items-center justify-center font-extrabold text-amber-950 text-sm sm:text-base" style="width:${100 * 100 / (100 + pct)}%">${fmtKr(amount)}</div>
+                    <div class="pile-pop bg-emerald-400 flex items-center justify-center font-extrabold text-emerald-950 text-sm sm:text-base" style="width:${100 * pct / (100 + pct)}%;animation-delay:.4s">+${pct} %</div>
+                </div>
+                <div class="text-xs font-extrabold text-emerald-900 mt-1.5">Nya värdet = hela baren (ursprunget + den gröna biten)</div>` : `
+                <div class="flex h-16 rounded-2xl overflow-hidden border-2 border-rose-300 shadow-sm text-center">
+                    <div class="bg-amber-300 flex items-center justify-center font-extrabold text-amber-950 text-sm sm:text-base" style="width:${100 - pct}%">kvar?</div>
+                    <div class="pile-pop bg-rose-400 flex items-center justify-center font-extrabold text-rose-950 text-sm sm:text-base" style="width:${pct}%;animation-delay:.4s">−${pct} %</div>
+                </div>
+                <div class="text-xs font-extrabold text-rose-900 mt-1.5">Hela baren är ${fmtKr(amount)} — den röda biten försvinner</div>`}
+            </div>`;
+
+        const pctTricks = {
+            5: `5 % är hälften av 10 % — dela med 10 och halvera`,
+            10: `10 % = en tiondel — dela med 10`,
+            15: `15 % = 10 % + 5 %`,
+            20: `20 % = en femtedel — dela med 5`,
+            25: `25 % = en fjärdedel — dela med 4`,
+            30: `30 % = tre tiondelar — räkna ut 10 % och multiplicera med 3`,
+            50: `50 % = hälften`,
+            75: `75 % = tre fjärdedelar — dela med 4 och multiplicera med 3`
+        };
+        setHintSteps('frac', [
+            `<p><strong>Steg 1:</strong> räkna ut ${pct} % av ${fmtKr(amount)}. Knepet: <strong>${pctTricks[pct]}</strong>!</p>
+             <p class="mt-1">${fmtKr(amount)} → ${pct} % är <strong>${fmtKr(part)}</strong> ${scen.unit}.</p>`,
+            `<p><strong>Steg 2:</strong> frågan är det <strong>nya</strong> värdet! ${isInc ? 'Lägg till' : 'Dra ifrån'}: ${fmtKr(amount)} ${isInc ? '+' : '−'} ${fmtKr(part)} = <strong>${fmtKr(answer)}</strong> ${scen.unit}!</p>
+             <p class="mt-1 text-pink-900">Vanligaste felet: att svara med bara ${isInc ? 'höjningen' : 'rabatten'} (${fmtKr(part)}) — men det är ju bara förändringen!</p>`
+        ]);
+
+        const trapFeedback = {};
+        const wrongDir = isInc ? amount - part : amount + part;
+        trapFeedback[part] = `🪤 Det där är bara ${isInc ? 'höjningen' : 'rabatten'} — inte det nya värdet! Du måste ${isInc ? 'lägga den till' : 'dra den ifrån'} ${fmtKr(amount)}: ${fmtKr(amount)} ${isInc ? '+' : '−'} ${fmtKr(part)} = ?`;
+        trapFeedback[wrongDir] = `🪤 Fel håll! Värdet <strong>${isInc ? 'ökar' : 'minskar'}</strong> — du ska ${isInc ? 'lägga till' : 'dra ifrån'}, inte tvärtom.`;
+
+        state.currentFrac = { type: 'change', pct, amount, part, answer, unit: scen.unit, isInc, trapFeedback, fmtKr: true };
+
+        if (state.inputModes.frac === 'choice') {
+            optsEl.classList.remove('hidden');
+            typeEl.classList.add('hidden');
+            // part och fel-riktning är de pedagogiskt viktigaste fällorna — de prioriteras.
+            // (Vid 50 % rabatt sammanfaller part med svaret och fällan är matematiskt omöjlig,
+            //  då fyller vi upp med närliggande värden istället.)
+            const primary = [];
+            for (const t of [part, wrongDir, answer + part, answer * 2, amount]) {
+                if (t > 0 && t !== answer && !primary.includes(t)) primary.push(t);
+            }
+            const halfStep = Math.max(10, Math.round(part / 2));
+            for (const f of [answer + halfStep, answer - halfStep, answer + 100, answer + amount]) {
+                if (primary.length >= 4) break;
+                if (f > 0 && f !== answer && !primary.includes(f)) primary.push(f);
+            }
+            const trapArr = primary.slice(0, 3);
+            const shuffled = shuffleArray([answer, ...trapArr]);
+            state.currentFrac.choices = shuffled;
+            optsEl.innerHTML = shuffled.map((v, idx) => `
+                <button onclick="checkFracChoice(${idx})" class="btn-3d bg-white hover:bg-pink-50 border-3 border-pink-300 rounded-2xl py-4 px-1 font-display font-bold text-xl sm:text-2xl text-slate-900">
+                    ${fmtKr(v)}
+                </button>
+            `).join('');
+        } else {
+            optsEl.classList.add('hidden');
+            typeEl.classList.remove('hidden');
+            document.getElementById('frac-type-stack-wrap').classList.add('hidden');
+            document.getElementById('frac-type-pct-wrap').classList.remove('hidden');
+            document.getElementById('frac-type-pct-wrap').classList.add('flex');
+            document.getElementById('frac-type-pct-unit').textContent = scen.unit;
+            const inp = document.getElementById('frac-input-pct');
+            inp.value = '';
+            inp.focus();
+        }
     } else {
         const pctItems = state.difficulty === 'hard'
             ? [
@@ -408,6 +511,7 @@ export function checkFracChoice(idx) {
     else if (cur.type === 'mixed') ok = picked.w === cur.whole && picked.n === cur.num && picked.d === cur.den;
     else if (cur.type === 'percent') ok = picked === cur.pct;
     else if (cur.type === 'percentof') ok = picked === cur.answer;
+    else if (cur.type === 'change') ok = picked === cur.answer;
     else if (cur.type === 'arith') ok = picked.n === cur.ansNum && picked.d === cur.ansDen;
 
     if (ok) {
@@ -416,7 +520,8 @@ export function checkFracChoice(idx) {
         document.getElementById('frac-next-wrap').classList.remove('hidden');
     } else {
         resetStreak();
-        showFeedback('frac-feedback', false, '🤔 Inte riktigt – kika på bitarna under "💡 Visa hur man tänker"!');
+        const trapMsg = cur.trapFeedback && cur.trapFeedback[picked];
+        showFeedback('frac-feedback', false, trapMsg || '🤔 Inte riktigt – kika på bitarna under "💡 Visa hur man tänker"!');
     }
 }
 
@@ -465,6 +570,27 @@ export function checkFracTyped() {
         } else {
             resetStreak();
             showFeedback('frac-feedback', false, `🤔 Dela ${cur.amount} i ${cur.d} lika delar först – hur stor är varje del?`);
+        }
+    } else if (cur.type === 'change') {
+        const v = parseInt(document.getElementById('frac-input-pct').value, 10);
+        if (isNaN(v)) {
+            showFeedback('frac-feedback', false, '✍️ Skriv ett tal i rutan först!');
+            return;
+        }
+        const fmtK = x => String(x).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+        if (v === cur.answer) {
+            addReward(2);
+            showFeedback('frac-feedback', true, `🎉 Rätt! ${fmtK(cur.amount)} ${cur.isInc ? '+' : '−'} ${fmtK(cur.part)} = <strong>${fmtK(cur.answer)}</strong> ${cur.unit}!`);
+            document.getElementById('frac-next-wrap').classList.remove('hidden');
+        } else if (v === cur.part) {
+            resetStreak();
+            showFeedback('frac-feedback', false, `🪤 Det där är bara ${cur.isInc ? 'höjningen' : 'rabatten'}! ${cur.pct} % av ${fmtK(cur.amount)} är visst ${fmtK(cur.part)} — men vad blir det <strong>nya</strong> värdet?`);
+        } else if (v === (cur.isInc ? cur.amount - cur.part : cur.amount + cur.part)) {
+            resetStreak();
+            showFeedback('frac-feedback', false, `🪤 Fel håll! Värdet <strong>${cur.isInc ? 'ökar' : 'minskar'}</strong> — ${cur.isInc ? 'lägg till' : 'dra ifrån'} istället!`);
+        } else {
+            resetStreak();
+            showFeedback('frac-feedback', false, `🤔 Två steg: räkna först ut ${cur.pct} % av ${fmtK(cur.amount)}, ${cur.isInc ? 'lägg sen till det' : 'dra sen ifrån det'}!`);
         }
     } else if (cur.type === 'arith') {
         const n = parseInt(document.getElementById('frac-input-num').value, 10);
