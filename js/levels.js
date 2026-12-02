@@ -400,6 +400,19 @@ export function backToModulePicker() {
     else navigateTo('home');
 }
 
+// Smart tillbaka-knapp: inne i en övning ska man hamna i ämnets
+// nivåväljare (t.ex. Bråk eller Diagram) — inte på "alla ämnen".
+// levelModule sätts när man går in via openModule, så den vet vilken
+// sektion eleven kom ifrån.
+export function goBack() {
+    if (state.levelModule && LEVEL_MODULES[state.levelModule]
+        && !['levelpicker', 'paths', 'school', 'home'].includes(state.currentView)) {
+        backToModulePicker();
+    } else {
+        navigateTo('home');
+    }
+}
+
 export function updateLevelBreadcrumb() {
     const mod = LEVEL_MODULES[state.levelModule];
     const text = mod ? `${mod.icon} ${mod.title} › ${state.levelStepLabel || 'Välj nivå'}` : '';

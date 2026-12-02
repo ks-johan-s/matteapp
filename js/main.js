@@ -60,9 +60,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         if (isDemoOpen()) { demoExit(); return; }
         if (!state.currentView || state.currentView === 'home') return;
-        if (state.levelModule && LEVEL_MODULES[state.levelModule]
-            && state.currentView !== 'levelpicker' && state.currentView !== 'school') backToModulePicker();
-        else navigateTo('home');
+        goBack();
         return;
     }
     // Piltangenter bläddrar i 'Visa mig'-demon.
