@@ -456,6 +456,7 @@ function drawPlayer() {
     ctx.scale(squashX, squashY);
     ctx.font = '64px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
     ctx.textAlign = 'center';
+    ctx.fillStyle = '#292524'; // solid — skuggans 18%-fillStyle får inte ärvas
     ctx.fillText('🦊', 0, 20);
     ctx.restore();
 }
