@@ -1209,7 +1209,9 @@ body.battle-active #scratchpad-toggle-btn {
 /* ---- Olle handledare: flytande följeslagare i övningsvyer ---- */
 #olle-guide {
     position: fixed;
-    right: 14px;
+    /* följ övningskortets högra kant istället för skärmkanten — på breda
+       skärmar blir marginalen annars enorm. Aldrig närmare kanten än 10px. */
+    right: max(10px, calc(50% - 440px));
     top: 30%;
     width: 84px;
     z-index: 60;
@@ -1222,7 +1224,8 @@ body.battle-active #scratchpad-toggle-btn {
 }
 /* ur vägen när hjälptabellens drawer åker in */
 #olle-guide.olle-shifted {
-    right: min(430px, 92vw);
+    transform: translateY(60px);
+    opacity: 0.35;
 }
 #olle-body {
     width: 100%;
