@@ -1337,3 +1337,169 @@ body.focus-mode-active #olle-guide {
     transform: translateX(2px);
 }
 .olle-chip:active { transform: scale(0.97); }
+
+/* ---- Leka först: interaktiva manipulativ ---- */
+.play-wrap {
+    position: relative;
+    background: linear-gradient(160deg, #eef2ff, #f5f3ff);
+    border-radius: 24px;
+    border: 3px solid #a5b4fc;
+    overflow: hidden;
+}
+.play-close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: white;
+    border: 2px solid #c7d2fe;
+    font-weight: 900;
+    color: #6366f1;
+    z-index: 10;
+}
+.play-big-btn {
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    color: white;
+    font-weight: 900;
+    font-size: 17px;
+    padding: 12px 26px;
+    border-radius: 18px;
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4);
+    transition: transform 0.12s ease;
+}
+.play-big-btn:hover { transform: scale(1.05); }
+.play-big-btn:active { transform: scale(0.96); }
+.play-secondary-btn {
+    background: white;
+    color: #6366f1;
+    font-weight: 800;
+    padding: 12px 20px;
+    border-radius: 18px;
+    border: 2px solid #c7d2fe;
+}
+/* bank: stavar + ekvation */
+.fusion-bank {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 52px 12px 16px; /* högerutrymme så ekvationen inte kolliderar med ✕ */
+    background: rgba(255, 255, 255, 0.6);
+    border-bottom: 2px dashed #c7d2fe;
+}
+.fusion-rods { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.fusion-rod {
+    display: flex;
+    width: 88px;
+    height: 26px;
+    border-radius: 7px;
+    overflow: hidden;
+    border: 2px solid #4f46e5;
+    background: #818cf8;
+}
+.fusion-rod span { flex: 1; border-right: 1px solid #4f46e5; background: #a5b4fc; }
+.fusion-rod span:last-child { border-right: none; }
+.fusion-rod-pop { animation: rodPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes rodPop {
+    0% { transform: scale(0.3) rotate(-6deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+.fusion-equation { font-weight: 900; font-size: 17px; color: #312e81; white-space: nowrap; }
+.fe-rod { color: #4f46e5; }
+.fe-one { color: #d97706; }
+.fe-total { color: #059669; font-size: 20px; }
+.fe-op { color: #94a3b8; margin: 0 3px; }
+/* lekplats med lösa prickar */
+.fusion-playground {
+    min-height: 190px;
+    max-height: 250px;
+    overflow-y: auto;
+    margin: 12px 16px;
+    padding: 12px;
+    background: white;
+    border-radius: 18px;
+    border: 2px solid #e0e7ff;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    justify-content: center;
+    align-content: flex-start;
+}
+.fusion-dot {
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    background: radial-gradient(circle at 35% 30%, #fcd34d, #f59e0b);
+    border: 2.5px solid #d97706;
+    cursor: pointer;
+    transform: translate(var(--jtx, 0), var(--jty, 0));
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+}
+.fusion-dot:hover { transform: translate(var(--jtx, 0), var(--jty, 0)) scale(1.15); box-shadow: 0 4px 10px rgba(217, 119, 6, 0.4); }
+.fusion-dot:active { transform: scale(0.9); }
+.fusion-dot-small { width: 18px; height: 18px; cursor: default; }
+/* degeln */
+.fusion-tray-wrap { display: flex; justify-content: center; padding: 0 16px 16px; }
+.fusion-tray {
+    background: linear-gradient(160deg, #312e81, #4338ca);
+    border-radius: 18px;
+    padding: 12px 14px 8px;
+    border: 3px dashed #818cf8;
+    transition: box-shadow 0.3s ease;
+}
+.fusion-tray-flash {
+    animation: trayFlash 0.9s ease;
+}
+@keyframes trayFlash {
+    0%, 100% { box-shadow: none; }
+    30%, 60% { box-shadow: 0 0 30px 8px rgba(251, 191, 36, 0.9); border-color: #fbbf24; }
+}
+.fusion-slots { display: grid; grid-template-columns: repeat(5, 34px); gap: 5px; }
+.fusion-slot {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: 2px dashed #6366f1;
+    background: rgba(255, 255, 255, 0.08);
+}
+.fusion-slot.filled {
+    border-style: solid;
+    border-color: #d97706;
+    background: radial-gradient(circle at 35% 30%, #fcd34d, #f59e0b);
+    animation: slotPop 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes slotPop {
+    0% { transform: scale(0.4); }
+    100% { transform: scale(1); }
+}
+.fusion-tray-label { text-align: center; color: #c7d2fe; font-weight: 800; font-size: 12px; margin-top: 6px; }
+/* slutskärm */
+.fusion-final-visual {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+}
+.fusion-final-eq {
+    font-size: 21px;
+    font-weight: 900;
+    color: #312e81;
+}
+
+/* Lek-knapp i kunskapsvägens utforska-chips */
+.level-explore-play {
+    background: linear-gradient(135deg, #8b5cf6, #6366f1);
+    color: white;
+    border-radius: 10px;
+    padding: 2px 7px;
+    font-size: 13px;
+    margin-left: 4px;
+    box-shadow: 0 2px 6px rgba(99, 102, 241, 0.4);
+    transition: transform 0.12s ease;
+}
+.level-explore-play:hover { transform: scale(1.15); }

@@ -37,7 +37,7 @@ export const LEVEL_MODULES = {
             { icon: '🔥', label: 'Uppställning med minnessiffra', desc: 'Öva att växla tiotal', demo: true, apply: () => { setAlgoOp('add'); state.algoLevel = 'carry'; setAlgoSheetMode('guided'); return 'algo'; } },
         ],
         explore: [
-            { icon: '🔢', label: 'Platsvärde', apply: () => { setAddSubOp('add'); setAddSubMode('pv'); return 'addsub'; } },
+            { icon: '🔢', label: 'Platsvärde', play: 'pv-fusion', apply: () => { setAddSubOp('add'); setAddSubMode('pv'); return 'addsub'; } },
             { icon: '🐸', label: 'Hoppa själv', apply: () => { setAddSubOp('add'); setAddSubMode('jumps'); return 'addsub'; } },
             { icon: '🔟', label: 'Tiotalshopp', apply: () => { setAddSubOp('add'); setAddSubMode('tens'); return 'addsub'; } },
             { icon: '❓', label: 'Saknat tal', apply: () => { setAddSubOp('add'); setAddSubMode('missing'); return 'addsub'; } },
@@ -51,7 +51,7 @@ export const LEVEL_MODULES = {
             { icon: '🔥', label: 'Uppställning med lån', desc: 'Öva att växla tiotal', demo: true, apply: () => { setAlgoOp('sub'); state.algoLevel = 'carry'; setAlgoSheetMode('guided'); return 'algo'; } },
         ],
         explore: [
-            { icon: '🔢', label: 'Platsvärde', apply: () => { setAddSubOp('sub'); setAddSubMode('pv'); return 'addsub'; } },
+            { icon: '🔢', label: 'Platsvärde', play: 'pv-fusion', apply: () => { setAddSubOp('sub'); setAddSubMode('pv'); return 'addsub'; } },
             { icon: '🐸', label: 'Hoppa själv', apply: () => { setAddSubOp('sub'); setAddSubMode('jumps'); return 'addsub'; } },
             { icon: '🔟', label: 'Tiotalshopp', apply: () => { setAddSubOp('sub'); setAddSubMode('tens'); return 'addsub'; } },
             { icon: '❓', label: 'Saknat tal', apply: () => { setAddSubOp('sub'); setAddSubMode('missing'); return 'addsub'; } },
@@ -330,7 +330,13 @@ export function renderModulePicker(key) {
     const wrap = document.getElementById('levelpicker-explore-wrap');
     wrap.classList.toggle('hidden', !mod.explore.length);
     document.getElementById('levelpicker-explore').innerHTML = mod.explore.map((s, i) =>
-        `<span class="level-explore-wrap"><button onclick="chooseModuleStep('explore', ${i})" class="level-explore-chip">${s.icon} ${s.label}${stepStarsHtml(`${key}:explore:${i}`)}</button>${s.demo ? `<button onclick="demoModuleStep('explore', ${i})" class="level-explore-demo" title="Se ett genomarbetat exempel steg för steg">▶</button>` : ''}</span>`).join('');
+        `<span class="level-explore-wrap"><button onclick="chooseModuleStep('explore', ${i})" class="level-explore-chip">${s.icon} ${s.label}${stepStarsHtml(`${key}:explore:${i}`)}</button>${s.play ? `<button onclick="playExploreStep('explore', ${i})" class="level-explore-play" title="Lek och upptäck själv först!">🖐️</button>` : ''}${s.demo ? `<button onclick="demoModuleStep('explore', ${i})" class="level-explore-demo" title="Se ett genomarbetat exempel steg för steg">▶</button>` : ''}</span>`).join('');
+}
+
+export function playExploreStep(group, idx) {
+    const mod = LEVEL_MODULES[state.levelModule];
+    const step = (group === 'steps' ? mod.steps : mod.explore)[idx];
+    if (step?.play) window.playExplore(step.play);
 }
 
 export function chooseModuleStep(group, idx) {
