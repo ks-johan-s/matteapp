@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fcd34d"/><stop offset=".45" stop-color="#f59e0b"/><stop offset="1" stop-color="#ea580c"/>
+  </linearGradient></defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <g transform="translate(7,5.5) scale(0.417)">
+    <polygon points="33,20 41,40 25,35" fill="#78350f"/>
+    <polygon points="87,20 79,40 95,35" fill="#78350f"/>
+    <ellipse cx="27" cy="72" rx="9" ry="20" fill="#92400e" transform="rotate(10 27 72)"/>
+    <ellipse cx="93" cy="72" rx="9" ry="20" fill="#92400e" transform="rotate(-10 93 72)"/>
+    <ellipse cx="60" cy="66" rx="34" ry="40" fill="#b45309"/>
+    <ellipse cx="60" cy="80" rx="21" ry="25" fill="#fde68a"/>
+    <circle cx="45" cy="50" r="13" fill="#ffffff"/>
+    <circle cx="75" cy="50" r="13" fill="#ffffff"/>
+    <circle cx="45" cy="52" r="6" fill="#0f172a"/>
+    <circle cx="75" cy="52" r="6" fill="#0f172a"/>
+    <circle cx="47" cy="49.5" r="2" fill="#ffffff"/>
+    <circle cx="77" cy="49.5" r="2" fill="#ffffff"/>
+    <polygon points="60,58 54,67 66,67" fill="#f59e0b"/>
+    <ellipse cx="48" cy="105" rx="7" ry="4" fill="#f59e0b"/>
+    <ellipse cx="72" cy="105" rx="7" ry="4" fill="#f59e0b"/>
+  </g>
+</svg>
