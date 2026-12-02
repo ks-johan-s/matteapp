@@ -66,7 +66,7 @@ export function runnerGo(mode) {
         mode, canvas, ctx: canvas.getContext('2d'),
         w: 900, h: 420,
         speed: 2.3, dist: 0, t: 0,
-        hearts: 3, streak: 0, best: 0, cleared: 0,
+        hearts: 5, streak: 0, best: 0, cleared: 0,
         level: 1, inLevel: 0, need: 4, levelBannerT: 0,
         obstacles: [], particles: [], clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
         playerY: 0, jumpT: -1, stumbleT: 0, px: 170, dash: null,
@@ -182,7 +182,7 @@ function clearObstacle(o) {
         R.level += 1;
         R.inLevel = 0;
         R.need = Math.min(9, 3 + R.level);
-        R.hearts = Math.min(3, R.hearts + 1); // ett hjärta tillbaka som belöning
+        R.hearts = Math.min(5, R.hearts + 1); // ett hjärta tillbaka som belöning
         R.levelBannerT = 120;
         R.feedback = null;
         playSound('fanfare');
@@ -364,7 +364,7 @@ function draw() {
     // HUD: hjärtan + streak
     ctx.textAlign = 'left';
     ctx.font = '26px system-ui';
-    ctx.fillText('❤️'.repeat(Math.max(0, R.hearts)) + '🖤'.repeat(Math.max(0, 3 - R.hearts)), 14, 38);
+    ctx.fillText('❤️'.repeat(Math.max(0, R.hearts)) + '🖤'.repeat(Math.max(0, 5 - R.hearts)), 14, 38);
     ctx.textAlign = 'right';
     ctx.font = '900 22px system-ui';
     ctx.fillStyle = '#0c4a6e';
