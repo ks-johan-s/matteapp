@@ -69,7 +69,7 @@ export function runnerGo(mode) {
         w: 900, h: 420,
         speed: 2.3, dist: 0, t: 0,
         hearts: 5, streak: 0, best: 0, cleared: 0,
-        level: 1, inLevel: 0, need: 4, levelBannerT: 0, adapt: 1,
+        level: 1, inLevel: 0, need: 4, levelBannerT: 0, adapt: 0.55,
         obstacles: [], particles: [], clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
         playerY: 0, jumpT: -1, stumbleT: 0, px: 170, dash: null,
         typed: '', feedback: null, over: false, shakeT: 0
@@ -83,7 +83,9 @@ export function runnerGo(mode) {
 
 function spawnObstacle(x) {
     const q = genQuestion(R.mode, R.level, R.adapt);
-    R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, w: 84, h: 74 });
+    const kinds = ['log', 'rock', 'bush'];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, w: 84, h: 74, kind });
 }
 
 function tick() {
@@ -399,22 +401,58 @@ function drawObstacle(o) {
         ctx.fill();
         ctx.restore();
     }
-    // kropp
-    const grad = ctx.createLinearGradient(0, 0, 0, o.h);
-    grad.addColorStop(0, '#a16207');
-    grad.addColorStop(1, '#713f12');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.roundRect(0, 0, o.w, o.h, 14);
-    ctx.fill();
-    ctx.strokeStyle = '#451a03';
-    ctx.lineWidth = 3.5;
-    ctx.stroke();
-    // spricktextur
-    ctx.strokeStyle = 'rgba(69, 26, 3, 0.4)';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(8, o.h * 0.3); ctx.lineTo(o.w - 12, o.h * 0.25); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(12, o.h * 0.7); ctx.lineTo(o.w - 8, o.h * 0.75); ctx.stroke();
+    // kropp — tre typer: stock, sten, buske
+    const kind = o.kind || 'log';
+    if (kind === 'rock') {
+        // grå sten, lite spetsigare form
+        const grad = ctx.createLinearGradient(0, 0, 0, o.h);
+        grad.addColorStop(0, '#78716c');
+        grad.addColorStop(1, '#44403c');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(0, o.h * 0.14, o.w, o.h * 0.86, [8, 8, 16, 16]);
+        ctx.fill();
+        ctx.strokeStyle = '#292524';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(41, 37, 36, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(14, o.h * 0.45); ctx.lineTo(o.w - 18, o.h * 0.5); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(20, o.h * 0.75); ctx.lineTo(o.w - 14, o.h * 0.72); ctx.stroke();
+    } else if (kind === 'bush') {
+        // taggig buske — rundare, grön
+        const grad = ctx.createLinearGradient(0, 0, 0, o.h);
+        grad.addColorStop(0, '#16a34a');
+        grad.addColorStop(1, '#14532d');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(0, o.h * 0.08, o.w, o.h * 0.92, [22, 22, 10, 10]);
+        ctx.fill();
+        ctx.strokeStyle = '#052e16';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        // bladdetaljer
+        ctx.fillStyle = 'rgba(220, 252, 231, 0.25)';
+        for (const [bx, by] of [[16, 24], [48, 18], [60, 44], [22, 52]]) {
+            ctx.beginPath(); ctx.ellipse(bx, by + 4, 7, 4, -0.5, 0, 7); ctx.fill();
+        }
+    } else {
+        // stock (original)
+        const grad = ctx.createLinearGradient(0, 0, 0, o.h);
+        grad.addColorStop(0, '#a16207');
+        grad.addColorStop(1, '#713f12');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, o.w, o.h, 14);
+        ctx.fill();
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(69, 26, 3, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(8, o.h * 0.3); ctx.lineTo(o.w - 12, o.h * 0.25); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(12, o.h * 0.7); ctx.lineTo(o.w - 8, o.h * 0.75); ctx.stroke();
+    }
     // frågan
     ctx.fillStyle = '#fef3c7';
     ctx.font = '900 21px system-ui';
