@@ -11,6 +11,19 @@ import { setClockSubMode } from './modules/clock.js';
 const BATTLE_VIEWS = ['addsub', 'mult', 'div', 'conn', 'seq', 'frac', 'algo', 'combo', 'clock', 'scale', 'length', 'word', 'geo', 'volweight', 'decimal', 'shop', 'chart', 'avg'];
 const BATTLE_TOTAL = 10;
 
+// Områden att battla i. Varje område är en lista av moduler som
+// frågorna dras ur — små områden repeteras tills det blir 10 frågor.
+const BATTLE_TOPICS = {
+    mix:     { name: '🎲 Blandat',              views: BATTLE_VIEWS },
+    addsub:  { name: '➕ Addition & subtraktion', views: ['addsub', 'algo'] },
+    multdiv: { name: '✖️ Gånger & delat',        views: ['mult', 'div', 'conn'] },
+    frac:    { name: '🍕 Bråk',                  views: ['frac', 'combo'] },
+    decimal: { name: '🔢 Decimaler & pengar',    views: ['decimal', 'shop'] },
+    measure: { name: '📏 Mått, tid & geometri',  views: ['clock', 'length', 'volweight', 'geo'] },
+    word:    { name: '📖 Textuppgifter',         views: ['word'] },
+    data:    { name: '📊 Chans & diagram',       views: ['prob', 'chart', 'avg'] },
+};
+
 let battle = null;
 
 // mulberry32 — liten deterministisk slumptalsgenerator
@@ -105,7 +118,13 @@ function buildHud() {
 function startBattleRun() {
     const orig = Math.random;
     Math.random = mulberry32(battle.seed);
-    battle.order = shuffleArray([...BATTLE_VIEWS]).slice(0, BATTLE_TOTAL);
+    const pool = (BATTLE_TOPICS[battle.topic] || BATTLE_TOPICS.mix).views;
+    // Blanda poolen seedat och upprepa den tills vi har 10 frågor —
+    // små områden (t.ex. bara textuppgifter) blir 10 frågor ur samma modul.
+    const shuffled = shuffleArray([...pool]);
+    battle.order = [];
+    for (let i = 0; i < BATTLE_TOTAL; i++) battle.order.push(shuffled[i % shuffled.length]);
+    if (pool.length >= BATTLE_TOTAL) battle.order = shuffled.slice(0, BATTLE_TOTAL);
     Math.random = orig;
     battle.index = 0;
     battle.times = [];
@@ -153,7 +172,7 @@ function finishBattle() {
     clearInterval(battle.hudTimer);
     battle.observer.disconnect();
     const total = battle.times.reduce((a, b) => a + b, 0);
-    const meData = { n: battle.name, s: battle.seed, d: battle.difficulty, t: battle.times };
+    const meData = { n: battle.name, s: battle.seed, d: battle.difficulty, t: battle.times, v: battle.topic };
     const link = battleLink(meData);
     document.getElementById('battle-hud')?.remove();
 
@@ -210,7 +229,12 @@ export function copyBattleLink() {
 }
 
 export function abortBattle(navHome) {
-    if (!battle) { return; }
+    if (!battle) {
+        // Lobbyn kan vara öppen innan något battle-objekt skapats — stäng den ändå.
+        document.getElementById('battle-lobby-overlay')?.remove();
+        playSound('click');
+        return;
+    }
     if (battle.observer) battle.observer.disconnect();
     clearInterval(battle.hudTimer);
     const prevDiff = battle.prevDifficulty;
@@ -258,9 +282,14 @@ function openBattleLobby(ghost) {
             <h2 class="font-display font-bold text-2xl text-slate-900">Mattebattle</h2>
             ${ghost ? `
                 <p class="font-bold text-slate-700 mt-2">👻 <strong>${ghost.n}</strong> utmanar dig!</p>
-                <p class="text-sm text-slate-600">Tid att slå: <strong>${fmtTime(ghost.t.reduce((a, b) => a + b, 0))}</strong> på ${BATTLE_TOTAL} frågor.<br>Du ser spökets framsteg i realtid medan du räknar.</p>
+                <p class="text-sm text-slate-600">Tid att slå: <strong>${fmtTime(ghost.t.reduce((a, b) => a + b, 0))}</strong> på ${BATTLE_TOTAL} frågor<br>inom <strong>${(BATTLE_TOPICS[ghost.v] || BATTLE_TOPICS.mix).name}</strong>.<br>Du ser spökets framsteg i realtid medan du räknar.</p>
             ` : `
                 <p class="text-sm text-slate-600 mt-2">${BATTLE_TOTAL} frågor på tid! När du är klar får du en länk — skicka den till en kompis som tävlar mot ditt spöke.</p>
+                <div class="mt-3 grid grid-cols-2 gap-1.5" id="battle-topic-grid">
+                    ${Object.entries(BATTLE_TOPICS).map(([key, t]) => `
+                        <button onclick="pickBattleTopic('${key}')" data-topic="${key}" class="battle-topic-btn text-xs font-bold px-2 py-2 rounded-xl border-2 ${key === 'mix' ? 'border-rose-400 bg-rose-50 text-rose-900' : 'border-slate-200 bg-white text-slate-600 hover:border-rose-200'}">${t.name}</button>
+                    `).join('')}
+                </div>
             `}
             <input id="battle-name-input" maxlength="16" placeholder="Ditt namn..." class="mt-4 w-full text-center font-bold text-lg border-2 border-rose-200 rounded-2xl px-3 py-2.5 focus:outline-none focus:border-rose-400">
             <button onclick="beginBattle()" class="btn-3d w-full mt-3 bg-gradient-to-r from-rose-500 to-orange-500 text-white font-display font-bold px-4 py-3 rounded-2xl text-lg">${ghost ? '⚔️ Anta utmaningen' : '⚔️ Starta battle'}</button>
@@ -279,6 +308,7 @@ export function beginBattle() {
         name,
         ghost,
         seed: ghost ? ghost.s : Math.floor(Math.random() * 1e9),
+        topic: ghost ? (ghost.v || 'mix') : (window.__battleTopicChoice || 'mix'),
         difficulty: ghost ? ghost.d : state.difficulty,
         prevDifficulty: state.difficulty,
         prevClockSubMode: state.clockSubMode
@@ -289,9 +319,21 @@ export function beginBattle() {
     countdownThen(startBattleRun);
 }
 
+export function pickBattleTopic(key) {
+    window.__battleTopicChoice = key;
+    playSound('click');
+    document.querySelectorAll('.battle-topic-btn').forEach(btn => {
+        const active = btn.dataset.topic === key;
+        btn.className = 'battle-topic-btn text-xs font-bold px-2 py-2 rounded-xl border-2 ' + (active
+            ? 'border-rose-400 bg-rose-50 text-rose-900'
+            : 'border-slate-200 bg-white text-slate-600 hover:border-rose-200');
+    });
+}
+
 export function startBattle() {
     playSound('click');
     if (battle) return;
+    window.__battleTopicChoice = 'mix';
     openBattleLobby(null);
 }
 
@@ -304,4 +346,4 @@ export function checkBattleHash() {
     openBattleLobby(data);
 }
 
-Object.assign(window, { startBattle, beginBattle, abortBattle, restartBattle, copyBattleLink });
+Object.assign(window, { startBattle, beginBattle, abortBattle, restartBattle, copyBattleLink, pickBattleTopic });
