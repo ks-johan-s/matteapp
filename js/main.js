@@ -217,7 +217,12 @@ function restoreSavedState() {
     if (stc) stc.textContent = state.streak;
 }
 
-window.onload = function () {
+// Init får INTE hänga på window.onload: load-eventet väntar på alla
+// resurser (Tailwind-CDN, fonter, unpkg) som kan hänga eller blockeras
+// på skolnätverk — då skulle appen aldrig starta. Module scripts är
+// deferred, så DOM finns redan när vi körs. Vi väntar bara om dokumentet
+// mot förmodan fortfarande laddas.
+function initApp() {
     buildMultHelperTable();
     buildScratchpadGrid();
     initScratchpadCanvas();
@@ -226,5 +231,40 @@ window.onload = function () {
     ns_battle.checkBattleHash();
     const startView = state.currentView && state.currentView !== 'home' && document.getElementById(`view-${state.currentView}`) ? state.currentView : 'home';
     navigateTo(startView);
-};
+
+    // Watchdog: om vyn av någon anledning inte fick frågeinnehåll (en
+    // setter som kastat, mixad cache, gammal sparad state) — generera
+    // om en gång, och som sista utväg gå hem i stället för att visa en
+    // tom uppgiftsvy.
+    setTimeout(() => {
+        try {
+            if (!state.currentView || state.currentView === 'home') return;
+            const sec = document.getElementById(`view-${state.currentView}`);
+            if (!sec || sec.classList.contains('hidden')) return;
+            const v = state.currentView;
+            const hasContent = () => {
+                for (const suffix of ['question-text', 'problem-text']) {
+                    const el = document.getElementById(`${v}-${suffix}`);
+                    if (el && el.textContent.trim().length > 0) return true;
+                }
+                for (const suffix of ['visual', 'svg-container', 'options']) {
+                    const el = document.getElementById(`${v}-${suffix}`);
+                    if (el && el.children.length > 0) return true;
+                }
+                return false;
+            };
+            if (!hasContent()) {
+                console.warn('MatteÄventyret: vyn saknade innehåll – genererar om.');
+                navigateTo(v);
+                setTimeout(() => { if (!hasContent()) navigateTo('home'); }, 400);
+            }
+        } catch (e) {}
+    }, 600);
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initApp);
+} else {
+    initApp();
+}
     

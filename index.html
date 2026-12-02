@@ -2253,6 +2253,18 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+            // När en NY service worker tar över efter en deploy laddas
+            // sidan om en gång — annars kan gamla index.html leva kvar
+            // medan js-filerna uppdaterats, vilket ger mixade versioner.
+            // Bara om sidan redan styrdes av en äldre SW: vid allra första
+            // registreringen finns ingen anledning att ladda om.
+            const hadSwController = !!navigator.serviceWorker.controller;
+            let swReloaded = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (swReloaded || !hadSwController) return;
+                swReloaded = true;
+                location.reload();
+            });
         }
     </script>
 </body>
