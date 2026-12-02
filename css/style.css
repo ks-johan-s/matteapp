@@ -1135,3 +1135,73 @@ body[data-theme="candy"] { background: linear-gradient(135deg, #fdf2f8 0%, #fbcf
     text-shadow: 0 0 12px rgba(74, 222, 128, 0.45);
     letter-spacing: 0.08em;
 }
+
+/* ---- BATTLE-LÄGE: tydlig visuell avgränsning ---- */
+/* Raceram runt hela skärmen så ingen kan missa att läget är annorlunda */
+body.battle-active::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    border: 5px solid rgba(244, 63, 94, 0.55);
+    border-radius: 0;
+    pointer-events: none;
+    z-index: 90;
+}
+/* Tillbaka-knappar i övningsvyerna döljs under racet — avsluta sker
+   medvetet via ✕ i race-panelen, inte av misstag */
+body.battle-active button[onclick*="goBack()"],
+body.battle-active button[onclick*="navigateTo('home')"] {
+    display: none !important;
+}
+/* Hjälp-tabellen och andra distraktioner får inte heller stjäla fokus */
+body.battle-active #scratchpad-toggle-btn {
+    opacity: 0.4;
+}
+
+/* Race-panelen: racerbanor med åkande emojis */
+.race-lane {
+    position: relative;
+    height: 1.75rem;
+    background: rgba(255, 255, 255, 0.85);
+    border-radius: 999px;
+    overflow: hidden;
+}
+.race-lane-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 999px;
+    transition: width 0.5s cubic-bezier(0.3, 1, 0.4, 1);
+}
+.race-lane-mine .race-lane-fill { background: linear-gradient(90deg, #fb7185, #f43f5e); }
+.race-lane-opp .race-lane-fill { background: linear-gradient(90deg, #94a3b8, #64748b); }
+.race-lane-racer {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 1.1rem;
+    transition: left 0.5s cubic-bezier(0.3, 1, 0.4, 1);
+    filter: drop-shadow(0 1px 1px rgba(0,0,0,0.25));
+}
+.race-lane-flag {
+    position: absolute;
+    right: 3px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.85rem;
+    opacity: 0.8;
+}
+.race-lane-name {
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 1px;
+}
+/* Opp-löste-en-fråga-blipp */
+@keyframes oppAdvance {
+    0% { transform: translate(-50%, -50%) scale(1); }
+    40% { transform: translate(-50%, -50%) scale(1.7) rotate(-12deg); }
+    100% { transform: translate(-50%, -50%) scale(1); }
+}
+.race-lane-racer.opp-advance {
+    animation: oppAdvance 0.6s ease;
+}

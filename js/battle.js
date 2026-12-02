@@ -76,13 +76,28 @@ function updateBattleHud() {
         t.innerHTML = `⚔️ <strong>${battle.name}</strong> • Fråga ${Math.min(battle.index + 1, BATTLE_TOTAL)}/${BATTLE_TOTAL} • ⏱ ${fmtTime(elapsed)}`;
     }
     const myBar = document.getElementById('battle-bar-me');
-    if (myBar) myBar.style.width = `${(battle.times.length / BATTLE_TOTAL) * 100}%`;
+    const myPct = (battle.times.length / BATTLE_TOTAL) * 100;
+    if (myBar) myBar.style.width = `${myPct}%`;
+    const myRacer = document.getElementById('battle-racer-me');
+    if (myRacer) myRacer.style.left = `${4 + myPct * 0.9}%`;
     // Live-motståndare: stapeln drivs av riktiga framstegsmeddelanden
     if (battle.liveOpponent && typeof live !== 'undefined' && live) {
         const ob = document.getElementById('battle-bar-ghost');
-        if (ob) ob.style.width = `${Math.min(1, (live.oppProgress || 0) / BATTLE_TOTAL) * 100}%`;
+        const oppPct = Math.min(1, (live.oppProgress || 0) / BATTLE_TOTAL) * 100;
+        if (ob) ob.style.width = `${oppPct}%`;
+        const oppRacer = document.getElementById('battle-racer-opp');
+        if (oppRacer) {
+            oppRacer.style.left = `${4 + oppPct * 0.9}%`;
+            // motståndaren löste precis en fråga — hoppa till!
+            if ((live.oppProgress || 0) > (battle._lastOppProgress || 0)) {
+                oppRacer.classList.remove('opp-advance');
+                void oppRacer.offsetWidth;
+                oppRacer.classList.add('opp-advance');
+            }
+            battle._lastOppProgress = live.oppProgress || 0;
+        }
         const lbl = document.getElementById('battle-ghost-status');
-        if (lbl) lbl.textContent = live.dropped ? '👻 lämnade' : `⚡ ${live.oppName || 'motståndare'}`;
+        if (lbl) lbl.textContent = live.dropped ? '👻 lämnade' : `⚡ ${live.oppName || 'motståndare'} • ${live.oppProgress || 0}/${BATTLE_TOTAL}`;
     }
     // Spöket: interpolera inom pågående fråga utifrån inspelade tider
     if (battle.ghost) {
@@ -98,6 +113,8 @@ function updateBattleHud() {
             }
             const prog = Math.min(1, (solved + frac) / BATTLE_TOTAL);
             ghostBar.style.width = `${prog * 100}%`;
+            const ghostRacer = document.getElementById('battle-racer-opp');
+            if (ghostRacer) ghostRacer.style.left = `${4 + prog * 100 * 0.9}%`;
             if (ghostLabel) {
                 const done = elapsed >= battle.ghost.t.reduce((a, b) => a + b, 0) * 100;
                 ghostLabel.textContent = done ? '👻 i mål!' : `👻 ${battle.ghost.n}`;
@@ -108,18 +125,35 @@ function updateBattleHud() {
 
 function buildHud() {
     document.getElementById('battle-hud')?.remove();
+    document.body.classList.remove('battle-active');
+    const isLive = !!battle.liveOpponent;
+    const oppName = isLive ? (live?.oppName || 'Motståndare') : (battle.ghost?.n || '');
     const hud = document.createElement('div');
     hud.id = 'battle-hud';
-    hud.className = 'fixed top-24 sm:top-20 left-1/2 -translate-x-1/2 z-40 bg-rose-100 border-2 border-rose-400 rounded-2xl shadow-lg px-4 py-2.5 w-[min(94vw,26rem)]';
+    hud.className = 'fixed top-24 sm:top-20 left-1/2 -translate-x-1/2 z-40 bg-rose-100 border-3 border-rose-500 rounded-2xl shadow-xl px-4 py-2.5 w-[min(94vw,26rem)]';
     hud.innerHTML = `
         <div class="flex items-center justify-between gap-2">
-            <span id="battle-hud-text" class="font-extrabold text-rose-950 text-xs sm:text-sm"></span>
-            <button onclick="abortBattle(true)" class="text-xs font-bold text-rose-700 hover:text-rose-900 bg-white/70 rounded-lg px-2 py-0.5">✕</button>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider ${isLive ? 'text-white bg-rose-500' : 'text-rose-700 bg-white/70'} rounded-md px-1.5 py-0.5">${isLive ? '⚡ Live-race' : '👻 Spöklopp'}</span>
+            <span id="battle-hud-text" class="font-extrabold text-rose-950 text-xs sm:text-sm flex-1 text-center"></span>
+            <button onclick="abortBattle(true)" class="text-xs font-bold text-rose-700 hover:text-rose-900 bg-white/70 rounded-lg px-2 py-0.5" title="Avsluta racet">✕</button>
         </div>
-        <div class="mt-1.5 space-y-1">
-            <div class="h-2.5 bg-white/80 rounded-full overflow-hidden"><div id="battle-bar-me" class="h-full bg-gradient-to-r from-rose-400 to-rose-500 rounded-full transition-all duration-500" style="width:0%"></div></div>
-            ${(battle.ghost || battle.liveOpponent) ? `<div class="h-2.5 bg-white/80 rounded-full overflow-hidden"><div id="battle-bar-ghost" class="h-full bg-gradient-to-r from-slate-400 to-slate-500 rounded-full transition-all duration-500" style="width:0%"></div></div>
-            <div id="battle-ghost-status" class="text-[10px] font-bold text-slate-500 text-right"></div>` : ''}
+        <div class="mt-2 space-y-1.5">
+            <div>
+                <div class="race-lane-name text-rose-800">🧑 ${battle.name} (du)</div>
+                <div class="race-lane race-lane-mine">
+                    <div class="race-lane-fill" id="battle-bar-me" style="width:0%"></div>
+                    <div class="race-lane-racer" id="battle-racer-me" style="left:4%">🐰</div>
+                    <div class="race-lane-flag">🏁</div>
+                </div>
+            </div>
+            ${(battle.ghost || battle.liveOpponent) ? `<div>
+                <div class="race-lane-name text-slate-600" id="battle-ghost-status">${isLive ? '⚡' : '👻'} ${oppName}</div>
+                <div class="race-lane race-lane-opp">
+                    <div class="race-lane-fill" id="battle-bar-ghost" style="width:0%"></div>
+                    <div class="race-lane-racer" id="battle-racer-opp" style="left:4%">${isLive ? '🦊' : '👻'}</div>
+                    <div class="race-lane-flag">🏁</div>
+                </div>
+            </div>` : ''}
         </div>`;
     document.body.appendChild(hud);
 }
@@ -157,6 +191,7 @@ function startBattleRun() {
     battle.observer.observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
 
     buildHud();
+    document.body.classList.add('battle-active');
     battle.hudTimer = setInterval(updateBattleHud, 100);
     gotoBattleQuestion();
 }
@@ -168,7 +203,7 @@ function onBattleSolved() {
     battle.times.push(Math.max(1, dt));
     battle.qStart = null;
     if (battle.liveOpponent && typeof live !== 'undefined' && live?.conn?.open) {
-        live.conn.send({ type: 'progress', n: battle.times.length, t: battle.times.reduce((a, b) => a + b, 0) });
+        liveSend({ type: 'progress', n: battle.times.length, t: battle.times.reduce((a, b) => a + b, 0) });
     }
     updateBattleHud();
     setTimeout(() => {
@@ -187,8 +222,18 @@ function finishBattle() {
 
     // Live-läge: egen resultatskärm när motståndarens sluttid anlänt
     if (battle.liveOpponent && typeof live !== 'undefined' && live) {
-        if (live.conn?.open) live.conn.send({ type: 'done', times: battle.times });
+        liveSend({ type: 'done', times: battle.times });
+        // skicka om tills motståndaren kvitterar — sluttiden får inte gå förlorad
+        let doneTries = 0;
+        live.doneRetryTimer = setInterval(() => {
+            if (!live || live.doneRetryTimer === null) return;
+            if (++doneTries > 15 || !liveSend({ type: 'done', times: battle.times })) {
+                clearInterval(live.doneRetryTimer);
+                live.doneRetryTimer = null;
+            }
+        }, 1000);
         document.getElementById('battle-hud')?.remove();
+    document.body.classList.remove('battle-active');
         const waitOverlay = () => {
             const ov = document.createElement('div');
             ov.id = 'battle-end-overlay';
@@ -219,6 +264,7 @@ function finishBattle() {
     const meData = { n: battle.name, s: battle.seed, d: battle.difficulty, t: battle.times, v: battle.topic };
     const link = battleLink(meData);
     document.getElementById('battle-hud')?.remove();
+    document.body.classList.remove('battle-active');
 
     let resultHtml;
     if (battle.ghost) {
@@ -296,6 +342,7 @@ export function abortBattle(navHome) {
     document.getElementById('battle-hud')?.remove();
     document.getElementById('battle-end-overlay')?.remove();
     document.getElementById('battle-lobby-overlay')?.remove();
+    document.body.classList.remove('battle-active');
     if (prevDiff && prevDiff !== state.difficulty) window.setDifficulty(prevDiff);
     if (sandbox) setClockSubMode('sandbox');
     if (!sandbox && prevs.clock && prevs.clock !== state.clockSubMode) setClockSubMode(prevs.clock);
@@ -472,6 +519,7 @@ function loadPeerJs() {
 let live = null; // { peer, conn, isHost, code, myName, oppName, oppProgress, race }
 
 function liveCleanup() {
+    stopHeartbeat();
     try { live?.conn?.close(); } catch (e) {}
     try { live?.peer?.destroy(); } catch (e) {}
     live = null;
@@ -536,6 +584,8 @@ export async function createLiveRoom() {
         showLiveError('WebRTC stöds inte i den här webbläsaren');
         return;
     }
+    const createBtn = document.querySelector('#battle-lobby-overlay button[onclick="createLiveRoom()"]');
+    if (createBtn) { createBtn.disabled = true; createBtn.classList.add('opacity-40'); }
     live.peer.on('open', () => {
         if (status) status.innerHTML = `
             <div class="bg-sky-50 border-2 border-sky-300 rounded-2xl p-3">
@@ -607,7 +657,13 @@ export async function connectLiveRoom() {
         live.conn = conn;
         conn.on('open', () => {
             conn.send({ type: 'join', name });
-            if (status) status.textContent = 'Ansluten! Väntar på att värden startar...';
+            // ansluten — lås formuläret så man inte trycker igen eller tappar bort sig
+            document.querySelectorAll('#battle-lobby-overlay input, #battle-lobby-overlay button').forEach(el => {
+                if (el.closest('button')?.textContent === 'Avbryt' || el.textContent === 'Avbryt') return;
+                if (el.tagName === 'INPUT') el.disabled = true;
+                else if (!el.closest('#live-status')) el.classList.add('hidden');
+            });
+            if (status) status.innerHTML = '<span class="text-emerald-700">✅ Ansluten!</span> Väntar på att värden startar...<br><span class="text-xs font-semibold text-slate-400">Håll appen öppen och skärmen tänd! 📱</span>';
         });
         conn.on('data', (msg) => handleLiveMessage(msg));
         conn.on('close', () => handleLiveDrop());
@@ -622,12 +678,66 @@ export async function connectLiveRoom() {
 }
 
 // ---- PROTOKOLL ----
+function liveSend(msg) {
+    try {
+        if (live?.conn?.open) { live.conn.send(msg); return true; }
+    } catch (e) {}
+    return false;
+}
+
+function startHeartbeat() {
+    stopHeartbeat();
+    live.lastPong = performance.now();
+    live.hbTimer = setInterval(() => {
+        if (!live) return stopHeartbeat();
+        liveSend({ type: 'ping' });
+        // ingen pong på 12 sekunder — anslutningen är troligen död även
+        // om inget close-event kommit (iOS pausar radio/JS utan att säga det)
+        if (performance.now() - live.lastPong > 12000 && !live.announcedDrop) {
+            live.announcedDrop = true;
+            if (battle && !battle.finished) {
+                const hud = document.getElementById('battle-hud-text');
+                if (hud) hud.innerHTML += ' <span class="text-slate-500">(motspelaren nås inte 😢)</span>';
+                live.dropped = true;
+            } else {
+                showLiveError('Tappar kontakten med motspelaren — håll appen i förgrunden!');
+            }
+        }
+    }, 3000);
+}
+
+function stopHeartbeat() {
+    if (live?.hbTimer) clearInterval(live.hbTimer);
+    if (live?.startRetryTimer) clearInterval(live.startRetryTimer);
+    if (live?.doneRetryTimer) clearInterval(live.doneRetryTimer);
+    if (live) { live.hbTimer = null; live.startRetryTimer = null; live.doneRetryTimer = null; }
+}
+
 function handleLiveMessage(msg) {
     if (!live || !msg) return;
+    if (msg.type === 'ping') { liveSend({ type: 'pong' }); return; }
+    if (msg.type === 'pong') { live.lastPong = performance.now(); return; }
+    if (msg.type === 'ready') {
+        // gästen kvitterade start — sluta skicka om och dra igång synkat
+        if (live.startRetryTimer) { clearInterval(live.startRetryTimer); live.startRetryTimer = null; }
+        if (live.waitingReadyRace) {
+            const race = live.waitingReadyRace;
+            live.waitingReadyRace = null;
+            live.race = race;
+            document.getElementById('battle-lobby-overlay')?.remove();
+            beginLiveRace();
+        }
+        return;
+    }
+    if (msg.type === 'doneack') {
+        if (live.doneRetryTimer) { clearInterval(live.doneRetryTimer); live.doneRetryTimer = null; }
+        return;
+    }
     const status = document.getElementById('live-status');
     if (msg.type === 'join' && live.isHost) {
         live.oppName = String(msg.name || 'Gästen').slice(0, 16);
-        live.conn.send({ type: 'welcome', name: live.myName });
+        liveSend({ type: 'welcome', name: live.myName });
+        startHeartbeat();
         if (status) status.innerHTML = `
             <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3">
                 <strong>${live.oppName}</strong> har anslutit! 🎉
@@ -637,9 +747,14 @@ function handleLiveMessage(msg) {
     }
     if (msg.type === 'welcome' && !live.isHost) {
         live.oppName = String(msg.name || 'Värden').slice(0, 16);
-        if (status) status.innerHTML = `Spelar mot <strong>${live.oppName}</strong> — väntar på start...`;
+        startHeartbeat();
+        if (status) status.innerHTML = `Spelar mot <strong>${live.oppName}</strong> — väntar på start...<br><span class="text-xs font-semibold text-slate-400">Håll appen öppen och skärmen tänd! 📱</span>`;
     }
     if (msg.type === 'start') {
+        liveSend({ type: 'ready' });
+        setTimeout(() => liveSend({ type: 'ready' }), 300);
+        setTimeout(() => liveSend({ type: 'ready' }), 700);
+        if (live.race) return; // dubblett av start (värden skickar om tills kvitto)
         live.race = { seed: msg.seed, topic: msg.topic, difficulty: msg.difficulty };
         document.getElementById('battle-lobby-overlay')?.remove();
         beginLiveRace();
@@ -649,6 +764,7 @@ function handleLiveMessage(msg) {
         live.oppTime = msg.t;
     }
     if (msg.type === 'done') {
+        liveSend({ type: 'doneack' });
         live.oppDone = { times: msg.times, total: msg.times.reduce((a, b) => a + b, 0) };
     }
     if (msg.type === 'bye') handleLiveDrop();
@@ -680,10 +796,36 @@ export function launchLiveRace() {
         topic: window.__battleTopicChoice || 'mix',
         difficulty: state.difficulty
     };
-    live.conn.send({ type: 'start', ...race });
-    live.race = race;
-    document.getElementById('battle-lobby-overlay')?.remove();
-    beginLiveRace();
+    // Skicka start om och om igen tills gästen kvitterar med 'ready' —
+    // meddelanden kan svart-hålas av NAT-timeouts eller en pausad iPad
+    // utan att något fel syns. Gästen ignorerar dubbletter.
+    const startMsg = { type: 'start', ...race };
+    liveSend(startMsg);
+    let tries = 0;
+    live.startRetryTimer = setInterval(() => {
+        if (!live || live.startRetryTimer === null) return;
+        if (++tries > 20 || !liveSend(startMsg)) {
+            clearInterval(live.startRetryTimer);
+            live.startRetryTimer = null;
+        }
+    }, 800);
+    // Värden startar inte förrän gästen kvitterat — annars får värden
+    // nätverksfördröjningen som orättvist försprång. Vänteskärm medan
+    // kvittot anländer; fallback om gästen är helt oåtkomlig.
+    live.waitingReadyRace = race;
+    const status = document.getElementById('live-status');
+    if (status) status.innerHTML = '<span class="text-sky-700">⏳ Startar — väntar på att gästen svarar...</span>';
+    setTimeout(() => {
+        if (live?.waitingReadyRace) {
+            // inget kvitto — starta ändå hellre än att fastna, men varna
+            console.warn('livebattle: inget ready-kvitto, startar ändå');
+            const r = live.waitingReadyRace;
+            live.waitingReadyRace = null;
+            live.race = r;
+            document.getElementById('battle-lobby-overlay')?.remove();
+            beginLiveRace();
+        }
+    }, 5000);
 }
 
 function beginLiveRace() {
