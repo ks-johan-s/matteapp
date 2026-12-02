@@ -62,6 +62,7 @@ export function showFeedback(elId, isSuccess, htmlMsg) {
             : 'bg-rose-50 border-rose-300 text-rose-950');
     el.innerHTML = htmlMsg;
     styleNumbersIn(el);
+    if (window.__olleReact) window.__olleReact(isSuccess, elId);
     // Feedbacken hamnar ofta under den synliga ytan i lägen med höga
     // visualer – scrolla mjukt fram den. scroll-margin-bottom gör att
     // även "Nästa fråga"-knappen (som visas direkt efter) hinner med.
