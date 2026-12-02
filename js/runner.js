@@ -11,21 +11,22 @@ const MODES = {
     mix: { icon: '🎲', label: 'Blandat' }
 };
 
-function genQuestion(mode) {
+function genQuestion(mode, levelNum = 1) {
     const lvl = state.level || 'easy';
+    const boost = (levelNum - 1) * 0.5; // varje nivå höjer taket
     const m = mode === 'mix' ? ['add', 'sub', 'mult'][Math.floor(Math.random() * 3)] : mode;
     if (m === 'add') {
-        const max = lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200;
+        const max = Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost));
         const a = 2 + Math.floor(Math.random() * max), b = 2 + Math.floor(Math.random() * max);
         return { text: `${a} + ${b}`, answer: a + b };
     }
     if (m === 'sub') {
-        const max = lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200;
+        const max = Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost));
         const a = 4 + Math.floor(Math.random() * max), b = 1 + Math.floor(Math.random() * a);
         return { text: `${a} − ${b}`, answer: a - b };
     }
-    const maxA = lvl === 'easy' ? 5 : lvl === 'medium' ? 10 : 12;
-    const maxB = lvl === 'easy' ? 5 : lvl === 'medium' ? 10 : 12;
+    const cap = lvl === 'easy' ? 5 : lvl === 'medium' ? 10 : 12;
+    const maxA = Math.min(15, cap + Math.floor((levelNum - 1) / 2)), maxB = maxA === cap ? cap : Math.min(15, cap + 1);
     const a = 2 + Math.floor(Math.random() * (maxA - 1)), b = 2 + Math.floor(Math.random() * (maxB - 1));
     return { text: `${a} × ${b}`, answer: a * b };
 }
@@ -66,6 +67,7 @@ export function runnerGo(mode) {
         w: 900, h: 420,
         speed: 3.2, dist: 0, t: 0,
         hearts: 3, streak: 0, best: 0, cleared: 0,
+        level: 1, inLevel: 0, need: 4, levelBannerT: 0,
         obstacles: [], particles: [], clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
         playerY: 0, jumpT: -1, stumbleT: 0,
         typed: '', feedback: null, over: false, shakeT: 0
@@ -78,7 +80,7 @@ export function runnerGo(mode) {
 }
 
 function spawnObstacle(x) {
-    const q = genQuestion(R.mode);
+    const q = genQuestion(R.mode, R.level);
     R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, w: 84, h: 74 });
 }
 
@@ -89,7 +91,9 @@ function tick() {
     const speedUp = Math.min(2.8, R.cleared * 0.08);
     R.speed = 3.2 + speedUp;
     for (const c of R.clouds) { c.x -= R.speed * 0.15; if (c.x < -120) c.x = R.w + 120; }
-    for (const o of R.obstacles) o.x -= R.speed;
+    if (R.levelBannerT > 0) R.levelBannerT -= 1;
+    const frozen = R.levelBannerT > 40; // kort andningspaus vid nivåkiftet
+    for (const o of R.obstacles) { if (!frozen) o.x -= R.speed; }
     // spawn nästa hinder
     const last = R.obstacles[R.obstacles.length - 1];
     const gap = Math.max(380, 560 - R.cleared * 8);
@@ -136,6 +140,20 @@ function clearObstacle(o) {
     playSound('correct');
     R.jumpT = 0;
     R.feedback = { text: ['Kanon!', 'Snyggt!', 'Flygande!', 'Klockrent!', 'Blixtsnabbt!'][Math.floor(Math.random() * 5)], life: 50, color: '#059669' };
+    R.inLevel += 1;
+    if (R.inLevel >= R.need) {
+        // nivå klarad! 🎉
+        R.level += 1;
+        R.inLevel = 0;
+        R.need = Math.min(9, 3 + R.level);
+        R.hearts = Math.min(3, R.hearts + 1); // ett hjärta tillbaka som belöning
+        R.levelBannerT = 120;
+        R.feedback = null;
+        playSound('fanfare');
+        burst(R.w / 2, 200, '#fbbf24', 30);
+        burst(R.w / 2 - 120, 160, '#4ade80', 20);
+        burst(R.w / 2 + 120, 160, '#f472b6', 20);
+    }
     burst(o.x + 40, 310, '#fbbf24', 18);
     o.gone = true;
 }
@@ -157,7 +175,7 @@ function gameOver() {
     setTimeout(() => {
         document.getElementById('runner-gameover').classList.remove('hidden');
         document.getElementById('runner-go-stats').innerHTML =
-            `<div class="text-5xl font-black text-white mb-1">${R.cleared}</div>
+            `<div class="text-sky-200 font-bold mb-1">Du nådde nivå ${R.level}!</div><div class="text-5xl font-black text-white mb-1">${R.cleared}</div>
              <div class="text-amber-200 font-bold mb-2">hinder klarade!</div>
              <div class="text-white/90 font-bold">🔥 bästa streak: ${R.best}${R.best > prev && R.best >= 3 ? ' — NYTT REKORD! 🏆' : ''}</div>
              ${stars > 0 ? `<div class="text-amber-300 font-black text-xl mt-2">+${stars} ⭐ till butiken!</div>` : ''}`;
@@ -288,6 +306,26 @@ function draw() {
         ctx.strokeText(R.feedback.text, w / 2, 92);
         ctx.fillText(R.feedback.text, w / 2, 92);
     }
+    // nivåklarad-banner — stort och festligt
+    if (R.levelBannerT > 0) {
+        const alpha = Math.min(1, R.levelBannerT / 30, (120 - R.levelBannerT) / 20 + 0.3);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = 'rgba(99, 102, 241, 0.92)';
+        ctx.beginPath();
+        ctx.roundRect(w / 2 - 240, 130, 480, 120, 24);
+        ctx.fill();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = '900 34px system-ui';
+        ctx.fillText(`🎉 Nivå ${R.level - 1} klarad!`, w / 2, 178);
+        ctx.font = '800 20px system-ui';
+        ctx.fillStyle = 'white';
+        ctx.fillText(`Nu börjar nivå ${R.level} — snabbare och klurigare! ❤️+1`, w / 2, 215);
+        ctx.globalAlpha = 1;
+    }
     // HUD: hjärtan + streak
     ctx.textAlign = 'left';
     ctx.font = '26px system-ui';
@@ -297,7 +335,7 @@ function draw() {
     ctx.fillStyle = '#0c4a6e';
     ctx.strokeStyle = 'white';
     ctx.lineWidth = 4;
-    const sText = `🔥${R.streak}  🏃${R.cleared}`;
+    const sText = `Nivå ${R.level} (${R.inLevel}/${R.need})  🔥${R.streak}`;
     ctx.strokeText(sText, w - 14, 36);
     ctx.fillText(sText, w - 14, 36);
     ctx.restore();
