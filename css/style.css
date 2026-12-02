@@ -1721,6 +1721,11 @@ body.focus-mode-active #olle-guide {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 .runner-mode-btn span { font-size: 14px; }
+.runner-mode-live {
+    background: linear-gradient(160deg, #fef3c7, #fbbf24);
+    border-color: #f59e0b;
+    color: #78350f;
+}
 .runner-mode-btn:hover { transform: scale(1.07) rotate(-1deg); }
 .runner-mode-btn:active { transform: scale(0.95); }
 .runner-typed {

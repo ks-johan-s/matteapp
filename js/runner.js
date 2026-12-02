@@ -3,6 +3,8 @@
 import { state, playSound, addReward } from './core.js';
 
 let R = null; // runtime
+let runnerLive = null; // nätverkssession för live-race
+let peerJsReady = null;
 
 const MODES = {
     add: { icon: '➕', label: 'Addition' },
@@ -11,25 +13,25 @@ const MODES = {
     mix: { icon: '🎲', label: 'Blandat' }
 };
 
-function genQuestion(mode, levelNum = 1, adapt = 1) {
-    const lvl = state.level || 'easy';
+function genQuestion(mode, levelNum = 1, adapt = 1, difficulty = null, rand = Math.random) {
+    const lvl = difficulty || state.difficulty || 'easy';
     const boost = (levelNum - 1) * 0.5; // varje nivå höjer taket
     const sc = adapt; // adaptiv live-svårighet: 0.4 (mycket enklare) – 1.6
-    const m = mode === 'mix' ? ['add', 'sub', 'mult'][Math.floor(Math.random() * 3)] : mode;
+    const m = mode === 'mix' ? ['add', 'sub', 'mult'][Math.floor(rand() * 3)] : mode;
     if (m === 'add') {
         const max = Math.max(6, Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost) * sc));
-        const a = 2 + Math.floor(Math.random() * max), b = 2 + Math.floor(Math.random() * max);
+        const a = 2 + Math.floor(rand() * max), b = 2 + Math.floor(rand() * max);
         return { text: `${a} + ${b}`, answer: a + b };
     }
     if (m === 'sub') {
         const max = Math.max(7, Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost) * sc));
-        const a = 4 + Math.floor(Math.random() * max), b = 1 + Math.floor(Math.random() * a);
+        const a = 4 + Math.floor(rand() * max), b = 1 + Math.floor(rand() * a);
         return { text: `${a} − ${b}`, answer: a - b };
     }
     const cap = lvl === 'easy' ? 5 : lvl === 'medium' ? 10 : 12;
     const capA = Math.max(2, Math.round(cap * sc));
     const maxA = Math.min(15, capA + Math.floor((levelNum - 1) / 2)), maxB = maxA === capA ? capA : Math.min(15, capA + 1);
-    const a = 2 + Math.floor(Math.random() * (maxA - 1)), b = 2 + Math.floor(Math.random() * (maxB - 1));
+    const a = 2 + Math.floor(rand() * (maxA - 1)), b = 2 + Math.floor(rand() * (maxB - 1));
     return { text: `${a} × ${b}`, answer: a * b };
 }
 
@@ -43,6 +45,11 @@ export function startRunner() {
 }
 
 export function closeRunner() {
+    if (runnerLive) runnerLiveCleanup(true);
+    document.getElementById('runner-live-lobby')?.remove();
+    document.getElementById('runner-live-result')?.remove();
+    document.getElementById('runner-live-wait')?.remove();
+    document.getElementById('runner-countdown')?.remove();
     if (R) { cancelAnimationFrame(R.raf); R = null; }
     document.getElementById('runner-overlay')?.classList.add('hidden');
     document.body.style.overflow = '';
@@ -54,13 +61,17 @@ function showRunnerMenu() {
     document.getElementById('runner-menu').classList.remove('hidden');
     document.getElementById('runner-game').classList.add('hidden');
     document.getElementById('runner-modes').innerHTML = Object.entries(MODES).map(([k, m]) =>
-        `<button onclick="runnerGo('${k}')" class="runner-mode-btn">${m.icon}<span>${m.label}</span></button>`).join('');
+        `<button onclick="runnerGo('${k}')" class="runner-mode-btn">${m.icon}<span>${m.label}</span></button>`).join('') +
+        `<button onclick="openRunnerLiveLobby()" class="runner-mode-btn runner-mode-live">⚡<span>Live-race</span></button>`;
     const best = Number(localStorage.getItem('runnerBest') || 0);
     document.getElementById('runner-best').textContent = best > 0 ? `🏆 Ditt rekord: ${best} hinder i rad!` : '';
 }
 
-export function runnerGo(mode) {
+export function runnerGo(mode, liveSetup = null) {
     playSound('correct');
+    document.getElementById('runner-live-lobby')?.remove();
+    document.getElementById('runner-live-result')?.remove();
+    document.getElementById('runner-live-wait')?.remove();
     document.getElementById('runner-menu').classList.add('hidden');
     document.getElementById('runner-game').classList.remove('hidden');
     const canvas = document.getElementById('runner-canvas');
@@ -68,12 +79,24 @@ export function runnerGo(mode) {
         mode, canvas, ctx: canvas.getContext('2d'),
         w: 900, h: 420,
         speed: 2.3, dist: 0, t: 0,
-        hearts: 5, streak: 0, best: 0, cleared: 0,
+        hearts: 5, streak: 0, best: 0, cleared: 0, resolved: 0, hits: 0, spawnIndex: 0,
         level: 1, inLevel: 0, need: 4, levelBannerT: 0, adapt: 0.55,
-        obstacles: [], particles: [], clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
+        obstacles: [], particles: [], birds: [], birdTimer: 120,
+        clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
         playerY: 0, jumpT: -1, stumbleT: 0, px: 170, dash: null,
-        typed: '', feedback: null, over: false, shakeT: 0
+        typed: '', feedback: null, over: false, shakeT: 0,
+        live: liveSetup ? {
+            seed: liveSetup.seed,
+            difficulty: liveSetup.difficulty,
+            myName: liveSetup.myName,
+            oppName: liveSetup.oppName,
+            score: 0,
+            meOut: false,
+            finished: false,
+            opp: { score: 0, hearts: 5, cleared: 0, resolved: 0, out: false, dropped: false, x: 170, hopT: -1 }
+        } : null
     };
+    if (R.live && runnerLive?.pendingOppState) applyRunnerOpponentState(runnerLive.pendingOppState);
     spawnObstacle(700);
     const loop = () => { if (!R) return; tick(); draw(); R.raf = requestAnimationFrame(loop); };
     // fokusera siffertangenterna
@@ -82,9 +105,20 @@ export function runnerGo(mode) {
 }
 
 function spawnObstacle(x) {
-    const q = genQuestion(R.mode, R.level, R.adapt);
     const kinds = ['log', 'rock', 'bush'];
-    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    let q, kind;
+    if (R.live) {
+        // Liveloppet måste ge exakt samma hinder-serie hos båda spelarna.
+        // Därför seedas varje hinder utifrån sin ordning — inte av spelarens
+        // adaptiva svårighet, som annars skulle dra iväg åt olika håll.
+        const idx = R.spawnIndex++;
+        const rand = mulberry32((R.live.seed + idx * 1009 + 17) >>> 0);
+        q = genQuestion(R.mode, 1 + Math.floor(idx / 4), 1, R.live.difficulty, rand);
+        kind = kinds[Math.floor(rand() * kinds.length)];
+    } else {
+        q = genQuestion(R.mode, R.level, R.adapt);
+        kind = kinds[Math.floor(Math.random() * kinds.length)];
+    }
     R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, w: 84, h: 74, kind });
 }
 
@@ -110,6 +144,7 @@ function tick() {
     }
     for (const b of R.birds) { b.x -= b.spd; b.flap += 0.15; }
     R.birds = R.birds.filter(b => b.x > -40);
+    if (R.live) tickRunnerOpponent();
     if (R.levelBannerT > 0) R.levelBannerT -= 1;
     const frozen = R.levelBannerT > 40; // kort andningspaus vid nivåkiftet
     for (const o of R.obstacles) { if (!frozen) o.x -= eff; }
@@ -163,7 +198,9 @@ function hitObstacle(o, wasWrong) {
     o.answered = true;
     R.hearts -= 1;
     R.streak = 0;
-    R.adapt = Math.max(0.4, R.adapt * 0.75); // adaptivt: nästa frågor blir enklare
+    if (!R.live) R.adapt = Math.max(0.4, R.adapt * 0.75); // adaptivt: nästa frågor blir enklare
+    R.resolved += 1;
+    R.hits += 1;
     R.stumbleT = 30;
     R.shakeT = 18;
     R.typed = '';
@@ -172,6 +209,7 @@ function hitObstacle(o, wasWrong) {
     R.feedback = { text: `🙈 ${o.q.text} = ${o.q.answer}!`, life: 90, color: '#dc2626' };
     burst(210, 300, '#94a3b8', 14);
     o.gone = true;
+    sendRunnerState();
     if (R.hearts <= 0) gameOver();
 }
 
@@ -180,7 +218,8 @@ function clearObstacle(o) {
     o.clearedByDash = true;
     R.streak += 1;
     R.cleared += 1;
-    R.adapt = Math.min(1.6, R.adapt * 1.06);
+    R.resolved += 1;
+    if (!R.live) R.adapt = Math.min(1.6, R.adapt * 1.06);
     R.best = Math.max(R.best, R.streak);
     R.typed = '';
     renderNumpad();
@@ -188,7 +227,18 @@ function clearObstacle(o) {
     // räven skyndar sig fram mot hindret och hoppar över det!
     R.dash = { phase: 'run', o };
     o.dashTarget = true;
-    R.feedback = { text: ['Kanon!', 'Snyggt!', 'Flygande!', 'Klockrent!', 'Blixtsnabbt!'][Math.floor(Math.random() * 5)], life: 50, color: '#059669' };
+    let praise = ['Kanon!', 'Snyggt!', 'Flygande!', 'Klockrent!', 'Blixtsnabbt!'][Math.floor(Math.random() * 5)];
+    if (R.live) {
+        // Tidigt svar ger lite mer, streak ger mest — men allt är positivt
+        // förstärkande. Krascher kostar hjärtan, inte minuspoäng.
+        const distance = Math.max(0, o.x - R.px);
+        const speedBonus = Math.max(0, Math.min(5, Math.floor((distance + 40) / 110)));
+        const streakBonus = Math.min(10, Math.max(0, R.streak - 1) * 2);
+        const points = 10 + speedBonus + streakBonus;
+        R.live.score += points;
+        praise += ` +${points}p`;
+    }
+    R.feedback = { text: praise, life: 50, color: '#059669' };
     R.inLevel += 1;
     if (R.inLevel >= R.need) {
         // nivå klarad! 🎉
@@ -203,6 +253,7 @@ function clearObstacle(o) {
         burst(R.w / 2 - 120, 160, '#4ade80', 20);
         burst(R.w / 2 + 120, 160, '#f472b6', 20);
     }
+    sendRunnerState();
 
 }
 
@@ -216,6 +267,7 @@ function burst(x, y, color, n) {
 function gameOver() {
     R.over = true;
     playSound('fanfare');
+    if (R.live) { runnerBattleOut(); return; }
     const prev = Number(localStorage.getItem('runnerBest') || 0);
     if (R.best > prev) localStorage.setItem('runnerBest', String(R.best));
     const stars = Math.min(8, Math.floor(R.cleared / 3) + (R.best >= 5 ? 1 : 0));
@@ -231,15 +283,635 @@ function gameOver() {
 }
 
 export function runnerAgain() {
+    if (R?.live) return;
     document.getElementById('runner-gameover').classList.add('hidden');
     runnerGo(R?.mode || 'add');
 }
 
 export function runnerMenu() {
+    if (runnerLive) runnerLiveCleanup(true);
+    document.getElementById('runner-live-result')?.remove();
+    document.getElementById('runner-live-wait')?.remove();
+    document.getElementById('runner-live-lobby')?.remove();
     document.getElementById('runner-gameover').classList.add('hidden');
     if (R) { cancelAnimationFrame(R.raf); R = null; }
     showRunnerMenu();
 }
+
+
+/* =============================================================
+   LIVE-RACE — poänglopp via PeerJS, samma hinder-serie hos båda
+============================================================== */
+
+function mulberry32(a) {
+    return function () {
+        a |= 0; a = a + 0x6D2B79F5 | 0;
+        let t = Math.imul(a ^ a >>> 15, 1 | a);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+}
+
+function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+}
+
+function esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function loadRunnerPeerJs() {
+    if (peerJsReady) return peerJsReady;
+    peerJsReady = new Promise((resolve, reject) => {
+        if (window.Peer) { resolve(); return; }
+        const sc = document.createElement('script');
+        sc.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+        sc.onload = () => resolve();
+        sc.onerror = () => { peerJsReady = null; reject(new Error('peerjs load failed')); };
+        document.head.appendChild(sc);
+    });
+    return peerJsReady;
+}
+
+function makeRunnerRoomCode() {
+    const alpha = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let c = '';
+    for (let i = 0; i < 4; i++) c += alpha[Math.floor(Math.random() * alpha.length)];
+    return c;
+}
+
+function runnerLiveShell(inner) {
+    document.getElementById('runner-live-lobby')?.remove();
+    const ov = document.createElement('div');
+    ov.id = 'runner-live-lobby';
+    ov.className = 'fixed inset-0 z-[88] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-xs';
+    ov.innerHTML = `<div class="bg-white rounded-3xl border-4 border-amber-400 shadow-2xl p-6 max-w-sm w-full text-center max-h-[92vh] overflow-y-auto">${inner}</div>`;
+    document.body.appendChild(ov);
+    return ov;
+}
+
+function runnerLiveStatus(html) {
+    const el = document.getElementById('runner-live-status');
+    if (el) el.innerHTML = html;
+}
+
+function showRunnerLiveError(msg) {
+    runnerLiveStatus(`<span class="text-rose-600">⚠️ ${esc(msg)}</span><br><span class="text-slate-500 text-xs">Live-läget använder WebRTC. Om skolans nätverk blockerar det går tyvärr inte rummet att nå.</span>`);
+}
+
+export function openRunnerLiveLobby() {
+    playSound('click');
+    if (document.getElementById('runner-live-lobby') && runnerLive) runnerLiveCleanup(true);
+    runnerLiveShell(`
+        <div class="text-5xl mb-1">⚡</div>
+        <h2 class="font-display font-bold text-2xl text-slate-900">Mattelöparen live</h2>
+        <p class="text-sm text-slate-600 mt-2">Spring samtidigt mot en kompis! Båda får samma hinder. Rätt svar ger poäng — tidiga svar och streak ger extra. När båda har kraschat vinner högst poäng.</p>
+        <div class="grid grid-cols-2 gap-2 mt-4">
+            <button onclick="hostRunnerLive()" class="btn-3d bg-sky-100 hover:bg-sky-200 border border-sky-300 text-sky-900 font-bold px-3 py-3 rounded-xl">📡 Skapa rum</button>
+            <button onclick="joinRunnerLive()" class="btn-3d bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900 font-bold px-3 py-3 rounded-xl">🔗 Gå med</button>
+        </div>
+        <button onclick="closeRunnerLiveLobby()" class="mt-3 text-sm font-bold text-slate-500 hover:text-slate-700">Avbryt</button>`);
+}
+
+export function closeRunnerLiveLobby() {
+    if (runnerLive) runnerLiveCleanup(true);
+    document.getElementById('runner-live-lobby')?.remove();
+    playSound('click');
+}
+
+export function hostRunnerLive() {
+    playSound('click');
+    window.__runnerLiveModeChoice = window.__runnerLiveModeChoice || 'mix';
+    runnerLiveShell(`
+        <div class="text-5xl mb-1">📡</div>
+        <h2 class="font-display font-bold text-2xl text-slate-900">Skapa live-rum</h2>
+        <input id="runner-live-name" maxlength="16" placeholder="Ditt namn..." class="mt-3 w-full text-center font-bold text-lg border-2 border-sky-200 rounded-2xl px-3 py-2.5 focus:outline-none focus:border-sky-400">
+        <div class="text-left text-xs font-extrabold uppercase tracking-wide text-slate-500 mt-3 mb-1.5">Matteområde</div>
+        <div class="grid grid-cols-2 gap-1.5">
+            ${Object.entries(MODES).map(([key, m]) => `
+                <button onclick="pickRunnerLiveMode('${key}')" data-runner-live-mode="${key}" class="runner-live-mode-btn text-xs font-bold px-2 py-2 rounded-xl border-2 ${key === window.__runnerLiveModeChoice ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-600 hover:border-amber-200'}">${m.icon} ${m.label}</button>
+            `).join('')}
+        </div>
+        <button onclick="createRunnerLiveRoom()" class="btn-3d w-full mt-4 bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-display font-bold px-4 py-3 rounded-2xl text-lg">Skapa rum</button>
+        <div id="runner-live-status" class="mt-3 text-sm font-bold text-slate-600"></div>
+        <button onclick="openRunnerLiveLobby()" class="mt-2 text-sm font-bold text-slate-500 hover:text-slate-700">Tillbaka</button>`);
+    setTimeout(() => document.getElementById('runner-live-name')?.focus(), 100);
+}
+
+export function pickRunnerLiveMode(key) {
+    if (!MODES[key]) return;
+    window.__runnerLiveModeChoice = key;
+    playSound('click');
+    document.querySelectorAll('.runner-live-mode-btn').forEach(btn => {
+        const active = btn.dataset.runnerLiveMode === key;
+        btn.className = 'runner-live-mode-btn text-xs font-bold px-2 py-2 rounded-xl border-2 ' + (active
+            ? 'border-amber-400 bg-amber-50 text-amber-900'
+            : 'border-slate-200 bg-white text-slate-600 hover:border-amber-200');
+    });
+}
+
+export function joinRunnerLive() {
+    playSound('click');
+    runnerLiveShell(`
+        <div class="text-5xl mb-1">🔗</div>
+        <h2 class="font-display font-bold text-2xl text-slate-900">Gå med i live-race</h2>
+        <input id="runner-live-name" maxlength="16" placeholder="Ditt namn..." class="mt-3 w-full text-center font-bold text-lg border-2 border-emerald-200 rounded-2xl px-3 py-2.5 focus:outline-none focus:border-emerald-400">
+        <input id="runner-live-code" maxlength="4" placeholder="KOD" class="mt-2 w-full text-center font-display font-extrabold text-2xl tracking-[0.3em] uppercase border-2 border-emerald-200 rounded-2xl px-3 py-2.5 focus:outline-none focus:border-emerald-400">
+        <button onclick="connectRunnerLiveRoom()" class="btn-3d w-full mt-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-display font-bold px-4 py-3 rounded-2xl text-lg">Anslut</button>
+        <div id="runner-live-status" class="mt-3 text-sm font-bold text-slate-600"></div>
+        <button onclick="openRunnerLiveLobby()" class="mt-2 text-sm font-bold text-slate-500 hover:text-slate-700">Tillbaka</button>`);
+    setTimeout(() => document.getElementById('runner-live-name')?.focus(), 100);
+}
+
+function runnerLiveCleanup(sendBye = false) {
+    if (!runnerLive) return;
+    if (sendBye) {
+        try { runnerLive.conn?.open && runnerLive.conn.send({ type: 'bye' }); } catch (e) {}
+    }
+    stopRunnerHeartbeat();
+    try { runnerLive.conn?.close(); } catch (e) {}
+    try { runnerLive.peer?.destroy(); } catch (e) {}
+    runnerLive = null;
+}
+
+export async function createRunnerLiveRoom() {
+    const name = (document.getElementById('runner-live-name')?.value || '').trim() || 'Värden';
+    runnerLiveStatus('Kopplar upp...');
+    try {
+        await loadRunnerPeerJs();
+    } catch (e) {
+        showRunnerLiveError('Kunde inte ladda spelbiblioteket');
+        return;
+    }
+    const code = makeRunnerRoomCode();
+    runnerLiveCleanup(false);
+    runnerLive = { isHost: true, code, myName: name, oppName: '', pendingOppState: null, dropHandled: false };
+    try {
+        runnerLive.peer = new Peer('matteaventyr-runner-live-' + code, { debug: 0 });
+    } catch (e) {
+        showRunnerLiveError('WebRTC stöds inte i den här webbläsaren');
+        return;
+    }
+    runnerLive.peer.on('open', () => {
+        runnerLiveStatus(`
+            <div class="bg-sky-50 border-2 border-sky-300 rounded-2xl p-3">
+                <div class="text-xs text-slate-500 font-bold">Rumskod — ropa ut eller skriv på tavlan:</div>
+                <div class="font-display font-extrabold text-4xl tracking-[0.3em] text-sky-700 my-1">${code}</div>
+                <div class="text-xs text-slate-500">Väntar på motspelare...</div>
+            </div>`);
+    });
+    runnerLive.peer.on('connection', (conn) => {
+        runnerLive.conn = conn;
+        conn.on('data', handleRunnerLiveMessage);
+        conn.on('close', () => markRunnerOpponentDropped());
+    });
+    runnerLive.peer.on('error', (err) => {
+        if (err.type === 'unavailable-id') {
+            try { runnerLive.peer?.destroy(); } catch (e) {}
+            createRunnerLiveRoomRetry(name);
+        } else {
+            showRunnerLiveError('Anslutningsfel: ' + err.type);
+        }
+    });
+}
+
+function createRunnerLiveRoomRetry(name) {
+    const input = document.getElementById('runner-live-name');
+    if (input) input.value = name;
+    createRunnerLiveRoom();
+}
+
+export async function connectRunnerLiveRoom() {
+    const name = (document.getElementById('runner-live-name')?.value || '').trim() || 'Gästen';
+    const code = (document.getElementById('runner-live-code')?.value || '').trim().toUpperCase();
+    if (code.length !== 4) { showRunnerLiveError('Skriv in den fyrsiffriga koden'); return; }
+    runnerLiveStatus('Kopplar upp...');
+    try {
+        await loadRunnerPeerJs();
+    } catch (e) {
+        showRunnerLiveError('Kunde inte ladda spelbiblioteket');
+        return;
+    }
+    runnerLiveCleanup(false);
+    runnerLive = { isHost: false, code, myName: name, oppName: '', pendingOppState: null, dropHandled: false };
+    try {
+        runnerLive.peer = new Peer({ debug: 0 });
+    } catch (e) {
+        showRunnerLiveError('WebRTC stöds inte');
+        return;
+    }
+    runnerLive.peer.on('open', () => {
+        const conn = runnerLive.peer.connect('matteaventyr-runner-live-' + code, { reliable: true });
+        runnerLive.conn = conn;
+        conn.on('open', () => {
+            conn.send({ type: 'join', name });
+            document.querySelectorAll('#runner-live-lobby input, #runner-live-lobby button').forEach(el => {
+                if (el.textContent === 'Tillbaka' || el.textContent === 'Avbryt') return;
+                if (el.tagName === 'INPUT') el.disabled = true;
+                else el.classList.add('hidden');
+            });
+            runnerLiveStatus('<span class="text-emerald-700">✅ Ansluten!</span> Väntar på att värden startar...<br><span class="text-xs font-semibold text-slate-400">Håll appen öppen och skärmen tänd! 📱</span>');
+        });
+        conn.on('data', handleRunnerLiveMessage);
+        conn.on('close', () => markRunnerOpponentDropped());
+        setTimeout(() => {
+            if (runnerLive && !runnerLive.oppName) showRunnerLiveError('Inget svar — stämmer koden?');
+        }, 6000);
+    });
+    runnerLive.peer.on('error', (err) => {
+        if (err.type === 'peer-unavailable') showRunnerLiveError('Hittar inget rum med den koden — stämmer den?');
+        else showRunnerLiveError('Anslutningsfel: ' + err.type);
+    });
+}
+
+function runnerLiveSend(msg) {
+    try {
+        if (runnerLive?.conn?.open) {
+            runnerLive.conn.send(msg);
+            return true;
+        }
+    } catch (e) {}
+    return false;
+}
+
+function startRunnerHeartbeat() {
+    stopRunnerHeartbeat();
+    runnerLive.lastPong = performance.now();
+    runnerLive.hbTimer = setInterval(() => {
+        if (!runnerLive) return stopRunnerHeartbeat();
+        runnerLiveSend({ type: 'ping' });
+        if (performance.now() - runnerLive.lastPong > 12000) markRunnerOpponentDropped();
+    }, 3000);
+}
+
+function stopRunnerHeartbeat() {
+    if (runnerLive?.hbTimer) clearInterval(runnerLive.hbTimer);
+    if (runnerLive?.startRetryTimer) clearInterval(runnerLive.startRetryTimer);
+    if (runnerLive?.outRetryTimer) clearInterval(runnerLive.outRetryTimer);
+    if (runnerLive) {
+        runnerLive.hbTimer = null;
+        runnerLive.startRetryTimer = null;
+        runnerLive.outRetryTimer = null;
+    }
+}
+
+function handleRunnerLiveMessage(msg) {
+    if (!runnerLive || !msg) return;
+    if (msg.type === 'ping') { runnerLiveSend({ type: 'pong' }); return; }
+    if (msg.type === 'pong') { runnerLive.lastPong = performance.now(); return; }
+    if (msg.type === 'ready') {
+        if (runnerLive.startRetryTimer) {
+            clearInterval(runnerLive.startRetryTimer);
+            runnerLive.startRetryTimer = null;
+        }
+        if (runnerLive.waitingReadyRace) {
+            runnerLive.race = runnerLive.waitingReadyRace;
+            runnerLive.waitingReadyRace = null;
+            document.getElementById('runner-live-lobby')?.remove();
+            beginRunnerLiveRace();
+        }
+        return;
+    }
+    if (msg.type === 'outack') {
+        if (runnerLive.outRetryTimer) {
+            clearInterval(runnerLive.outRetryTimer);
+            runnerLive.outRetryTimer = null;
+        }
+        return;
+    }
+    if (msg.type === 'join' && runnerLive.isHost) {
+        runnerLive.oppName = String(msg.name || 'Gästen').slice(0, 16);
+        runnerLiveSend({ type: 'welcome', name: runnerLive.myName });
+        startRunnerHeartbeat();
+        runnerLiveStatus(`
+            <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3">
+                <strong>${esc(runnerLive.oppName)}</strong> har anslutit! 🎉
+            </div>
+            <button onclick="launchRunnerLiveRace()" class="btn-3d w-full mt-3 bg-gradient-to-r from-amber-400 to-orange-500 text-white font-display font-bold px-4 py-3 rounded-2xl text-lg">⚡ Starta loppet!</button>`);
+        playSound('correct');
+    }
+    if (msg.type === 'welcome' && !runnerLive.isHost) {
+        runnerLive.oppName = String(msg.name || 'Värden').slice(0, 16);
+        startRunnerHeartbeat();
+        runnerLiveStatus(`Spelar mot <strong>${esc(runnerLive.oppName)}</strong> — väntar på start...<br><span class="text-xs font-semibold text-slate-400">Håll appen öppen och skärmen tänd! 📱</span>`);
+    }
+    if (msg.type === 'start') {
+        runnerLiveSend({ type: 'ready' });
+        setTimeout(() => runnerLiveSend({ type: 'ready' }), 300);
+        setTimeout(() => runnerLiveSend({ type: 'ready' }), 700);
+        if (runnerLive.race) return;
+        runnerLive.race = {
+            seed: Number(msg.seed) >>> 0,
+            mode: MODES[msg.mode] ? msg.mode : 'mix',
+            difficulty: ['easy', 'medium', 'hard'].includes(msg.difficulty) ? msg.difficulty : 'easy'
+        };
+        document.getElementById('runner-live-lobby')?.remove();
+        beginRunnerLiveRace();
+    }
+    if (msg.type === 'state') applyRunnerOpponentState(msg);
+    if (msg.type === 'out') {
+        runnerLiveSend({ type: 'outack' });
+        applyRunnerOpponentOut(msg);
+    }
+    if (msg.type === 'bye') markRunnerOpponentDropped();
+}
+
+function markRunnerOpponentDropped() {
+    if (!runnerLive || runnerLive.dropHandled) return;
+    runnerLive.dropHandled = true;
+    if (R?.live) {
+        R.live.opp.dropped = true;
+        if (!R.live.finished) {
+            R.feedback = { text: '📡 Motståndaren tappade kontakten', life: 110, color: '#64748b' };
+            if (R.live.meOut) finishRunnerBattle(true);
+        }
+    } else {
+        showRunnerLiveError('Motspelaren kopplade ner');
+    }
+}
+
+export function launchRunnerLiveRace() {
+    if (!runnerLive?.conn) return;
+    const race = {
+        seed: Math.floor(Math.random() * 1e9),
+        mode: window.__runnerLiveModeChoice || 'mix',
+        difficulty: ['easy', 'medium', 'hard'].includes(state.difficulty) ? state.difficulty : 'easy'
+    };
+    const startMsg = { type: 'start', ...race };
+    runnerLiveSend(startMsg);
+    let tries = 0;
+    runnerLive.startRetryTimer = setInterval(() => {
+        if (!runnerLive || runnerLive.startRetryTimer === null) return;
+        if (++tries > 20 || !runnerLiveSend(startMsg)) {
+            clearInterval(runnerLive.startRetryTimer);
+            runnerLive.startRetryTimer = null;
+        }
+    }, 800);
+    runnerLive.waitingReadyRace = race;
+    runnerLiveStatus('<span class="text-sky-700">⏳ Startar — väntar på att gästen svarar...</span>');
+    setTimeout(() => {
+        if (runnerLive?.waitingReadyRace) {
+            console.warn('runner-live: inget ready-kvitto, startar ändå');
+            runnerLive.race = runnerLive.waitingReadyRace;
+            runnerLive.waitingReadyRace = null;
+            document.getElementById('runner-live-lobby')?.remove();
+            beginRunnerLiveRace();
+        }
+    }, 5000);
+}
+
+function beginRunnerLiveRace() {
+    const race = runnerLive?.race;
+    if (!race) return;
+    runnerCountdownThen(() => {
+        runnerGo(race.mode, {
+            seed: race.seed,
+            difficulty: race.difficulty,
+            myName: runnerLive?.myName || 'Du',
+            oppName: runnerLive?.oppName || 'Motståndare'
+        });
+    });
+}
+
+function runnerCountdownThen(fn) {
+    document.getElementById('runner-countdown')?.remove();
+    const ov = document.createElement('div');
+    ov.id = 'runner-countdown';
+    ov.className = 'fixed inset-0 z-[96] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm';
+    document.body.appendChild(ov);
+    let n = 3;
+    const tickCountdown = () => {
+        if (n < 0) { ov.remove(); fn(); return; }
+        ov.innerHTML = `<div class="font-display font-extrabold text-8xl text-white drop-shadow-lg animate-pop-in">${n > 0 ? n : '🦊 SPRING!'}</div>`;
+        playSound('click');
+        n -= 1;
+        setTimeout(tickCountdown, n < 0 ? 650 : 800);
+    };
+    tickCountdown();
+}
+
+function applyRunnerOpponentState(msg) {
+    if (!runnerLive) return;
+    if (!R?.live) {
+        runnerLive.pendingOppState = msg;
+        return;
+    }
+    const opp = R.live.opp;
+    const prevResolved = opp.resolved || 0;
+    opp.score = Math.max(0, Number(msg.score) || 0);
+    opp.hearts = clamp(Number(msg.hearts) || 0, 0, 5);
+    opp.cleared = Math.max(0, Number(msg.cleared) || 0);
+    opp.resolved = Math.max(0, Number(msg.resolved) || 0);
+    if (opp.resolved > prevResolved) opp.hopT = 0;
+    const waitScore = document.getElementById('runner-live-wait-opp');
+    if (waitScore) waitScore.textContent = `⚡ ${R.live.oppName}: ${opp.score}p just nu`;
+    runnerLive.pendingOppState = null;
+}
+
+function sendRunnerState() {
+    if (!runnerLive?.conn?.open || !R?.live || R.live.finished) return false;
+    return runnerLiveSend({
+        type: 'state',
+        score: R.live.score,
+        hearts: R.hearts,
+        cleared: R.cleared,
+        resolved: R.resolved
+    });
+}
+
+function applyRunnerOpponentOut(msg) {
+    const final = {
+        score: Math.max(0, Number(msg.score) || 0),
+        cleared: Math.max(0, Number(msg.cleared) || 0),
+        resolved: Math.max(0, Number(msg.resolved) || 0),
+        hits: Math.max(0, Number(msg.hits) || 0)
+    };
+    if (!R?.live) return;
+    const opp = R.live.opp;
+    Object.assign(opp, final, { out: true, final });
+    if (!R.live.meOut && !R.live.finished) {
+        R.feedback = { text: `🏁 ${R.live.oppName} kraschade på ${final.score}p`, life: 110, color: '#0369a1' };
+    }
+    if (R.live.meOut && !R.live.finished) finishRunnerBattle(false);
+}
+
+function sendRunnerOut() {
+    if (!runnerLive || !R?.live) return;
+    const final = {
+        score: R.live.score,
+        cleared: R.cleared,
+        resolved: R.resolved,
+        hits: R.hits
+    };
+    R.live.myFinal = final;
+    runnerLiveSend({ type: 'out', ...final });
+    let tries = 0;
+    if (runnerLive.outRetryTimer) clearInterval(runnerLive.outRetryTimer);
+    runnerLive.outRetryTimer = setInterval(() => {
+        if (!runnerLive || runnerLive.outRetryTimer === null) return;
+        if (++tries > 15 || !runnerLiveSend({ type: 'out', ...final })) {
+            clearInterval(runnerLive.outRetryTimer);
+            runnerLive.outRetryTimer = null;
+        }
+    }, 1000);
+}
+
+function runnerBattleOut() {
+    const b = R.live;
+    b.meOut = true;
+    sendRunnerOut();
+    if (b.opp.out || b.opp.dropped) {
+        setTimeout(() => finishRunnerBattle(b.opp.dropped), 600);
+        return;
+    }
+    setTimeout(() => {
+        if (!R?.live || R.live.finished) return;
+        document.getElementById('runner-live-wait')?.remove();
+        const ov = document.createElement('div');
+        ov.id = 'runner-live-wait';
+        ov.className = 'fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-xs';
+        ov.innerHTML = `
+            <div class="bg-white rounded-3xl border-4 border-amber-400 shadow-2xl p-6 max-w-sm w-full text-center">
+                <div class="text-5xl mb-1">🏁</div>
+                <h2 class="font-display font-bold text-xl text-slate-900">Du kraschade med ${b.score} poäng!</h2>
+                <p class="text-sm text-slate-600 mt-2">${esc(b.oppName)} springer fortfarande...<br>Högst poäng när båda är ute vinner!</p>
+                <div id="runner-live-wait-opp" class="mt-3 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-bold text-amber-900">⚡ ${esc(b.oppName)}: ${b.opp.score}p just nu</div>
+                <button onclick="runnerMenu()" class="mt-4 text-sm font-bold text-slate-500 hover:text-slate-700">Avsluta loppet</button>
+            </div>`;
+        document.body.appendChild(ov);
+    }, 650);
+}
+
+function finishRunnerBattle(dropped = false) {
+    const b = R?.live;
+    if (!b || b.finished) return;
+    b.finished = true;
+    R.over = true;
+    document.getElementById('runner-live-wait')?.remove();
+    document.getElementById('runner-live-result')?.remove();
+
+    const oppFinal = b.opp.final || null;
+    const oppScore = oppFinal ? oppFinal.score : b.opp.score;
+    const oppCleared = oppFinal ? oppFinal.cleared : b.opp.cleared;
+    const myScore = b.score;
+    const tie = myScore === oppScore && R.cleared === oppCleared;
+    const won = dropped && !oppFinal ? true
+        : !tie && (myScore > oppScore || (myScore === oppScore && R.cleared > oppCleared));
+    const stars = tie ? 2 : won ? 4 : 1;
+    if (!b.rewarded) {
+        b.rewarded = true;
+        addReward(stars);
+    }
+    if (runnerLive) runnerLiveCleanup(false);
+
+    const title = dropped && !oppFinal ? 'Motståndaren kopplade ner' : tie ? 'Oavgjort!' : won ? 'Du vann!' : `${b.oppName} vann!`;
+    const icon = dropped && !oppFinal ? '📡' : tie ? '🤝' : won ? '🏆' : '💪';
+    const ov = document.createElement('div');
+    ov.id = 'runner-live-result';
+    ov.className = 'fixed inset-0 z-[92] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-xs';
+    ov.innerHTML = `
+        <div class="bg-white rounded-3xl border-4 ${won ? 'border-amber-400' : 'border-sky-400'} shadow-2xl p-6 max-w-md w-full text-center">
+            <div class="text-5xl mb-1">${icon}</div>
+            <h2 class="font-display font-bold text-2xl text-slate-900">${esc(title)}</h2>
+            <div class="mt-3 space-y-1.5 text-left">
+                <div class="flex justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-bold text-sm"><span>🦊 ${esc(b.myName)} (du)</span><span>${myScore}p • ${R.cleared} hinder</span></div>
+                <div class="flex justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-sm"><span>⚡ ${esc(b.oppName)}</span><span>${oppScore}p • ${oppCleared} hinder</span></div>
+            </div>
+            <div class="text-amber-500 font-black text-lg mt-3">+${stars} ⭐ till butiken!</div>
+            <div class="flex gap-2.5 mt-4">
+                <button onclick="runnerMenu()" class="btn-3d flex-1 bg-gradient-to-r from-amber-400 to-orange-500 text-white font-display font-bold px-4 py-3 rounded-2xl">Till menyn</button>
+                <button onclick="closeRunner()" class="btn-3d flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-display font-bold px-4 py-3 rounded-2xl">Stäng</button>
+            </div>
+        </div>`;
+    document.body.appendChild(ov);
+    playSound(won ? 'correct' : 'click');
+}
+
+function tickRunnerOpponent() {
+    const opp = R.live.opp;
+    const rel = clamp((opp.resolved || 0) - R.resolved, -2.2, 5.2);
+    const targetX = 170 + rel * 78;
+    if (!opp.started) {
+        opp.x = targetX;
+        opp.started = true;
+    } else {
+        opp.x += (targetX - opp.x) * 0.08;
+    }
+    if (opp.hopT >= 0) {
+        opp.hopT += 1;
+        if (opp.hopT > 34) opp.hopT = -1;
+    }
+}
+
+function drawRunnerOpponent() {
+    const { ctx, w } = R;
+    const b = R.live;
+    const opp = b.opp;
+    const laneY = 315;
+    ctx.save();
+    // avlägsen parallellbana — den visar relativ position, inte exakt nätverkstid
+    ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([9, 12]);
+    ctx.beginPath();
+    ctx.moveTo(26, laneY + 15);
+    ctx.lineTo(w - 26, laneY + 15);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const bob = Math.abs(Math.sin(R.t * 0.16)) * 4;
+    const hop = opp.hopT >= 0 ? Math.sin((opp.hopT / 34) * Math.PI) * 52 : 0;
+    const x = clamp(opp.x, 52, w - 52);
+    const y = laneY - bob - hop;
+    ctx.globalAlpha = opp.dropped ? 0.3 : opp.out ? 0.5 : 0.82;
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.24)';
+    ctx.beginPath();
+    ctx.arc(x, y - 9, 27, 0, 7);
+    ctx.fill();
+    ctx.font = '43px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#292524';
+    ctx.fillText('🦊', x, y + 7);
+    ctx.globalAlpha = 1;
+
+    const label = `${String(b.oppName || 'Motståndare').slice(0, 10)} • ${opp.score}p`;
+    ctx.font = '800 15px system-ui';
+    const labelW = Math.max(86, ctx.measureText(label).width + 18);
+    ctx.fillStyle = opp.out ? 'rgba(100, 116, 139, 0.9)' : 'rgba(2, 132, 199, 0.9)';
+    ctx.beginPath();
+    ctx.roundRect(x - labelW / 2, y - 57, labelW, 24, 12);
+    ctx.fill();
+    ctx.fillStyle = 'white';
+    ctx.fillText(label, x, y - 40);
+    if (opp.out || opp.dropped) {
+        ctx.font = '900 13px system-ui';
+        ctx.fillStyle = '#475569';
+        ctx.fillText(opp.dropped ? 'tappade kontakten' : 'ute — slutpoäng låst', x, y + 31);
+    }
+    ctx.restore();
+}
+
+function drawRunnerLiveScoreboard() {
+    const { ctx, w } = R;
+    const b = R.live;
+    const opp = b.opp;
+    ctx.save();
+    const boxW = 380;
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.strokeStyle = 'rgba(14, 116, 144, 0.45)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(w / 2 - boxW / 2, 9, boxW, 38, 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.font = '900 20px system-ui';
+    ctx.fillStyle = '#0f172a';
+    const oppState = opp.dropped ? '📡' : opp.out ? '🏁' : '⚡';
+    ctx.fillText(`${String(b.myName).slice(0, 8)} ${b.score}p  ⚔️  ${oppState} ${String(b.oppName).slice(0, 8)} ${opp.score}p`, w / 2, 35);
+    ctx.restore();
+}
+
 
 /* ---------- input ---------- */
 
@@ -275,7 +947,7 @@ function submitAnswer() {
     else {
         playSound('wrong');
         R.feedback = { text: '🤔 Inte riktigt — räkna om!', life: 55, color: '#d97706' };
-        R.adapt = Math.max(0.4, R.adapt * 0.9);
+        if (!R.live) R.adapt = Math.max(0.4, R.adapt * 0.9);
         R.typed = '';
         renderNumpad();
         R.shakeT = 10;
@@ -393,6 +1065,8 @@ function draw() {
     }
     // hinder
     for (const o of R.obstacles) drawObstacle(o);
+    // livemotståndare på den avlägsna parallellbanan
+    if (R.live) drawRunnerOpponent();
     // spelare
     drawPlayer();
     // partiklar
@@ -441,9 +1115,12 @@ function draw() {
     ctx.fillStyle = '#0c4a6e';
     ctx.strokeStyle = 'white';
     ctx.lineWidth = 4;
-    const sText = `Nivå ${R.level} (${R.inLevel}/${R.need})  🔥${R.streak}`;
+    const sText = R.live
+        ? `${R.resolved} hinder  🔥${R.streak}`
+        : `Nivå ${R.level} (${R.inLevel}/${R.need})  🔥${R.streak}`;
     ctx.strokeText(sText, w - 14, 36);
     ctx.fillText(sText, w - 14, 36);
+    if (R.live) drawRunnerLiveScoreboard();
     ctx.restore();
 }
 
