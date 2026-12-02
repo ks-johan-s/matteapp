@@ -1278,12 +1278,12 @@ body.battle-active #scratchpad-toggle-btn {
 #olle-bubble {
     position: absolute;
     top: 0;
-    right: calc(100% + 10px);
+    right: calc(100% + 4px);
     width: max-content;
     max-width: 210px;
     background: white;
     border: 2.5px solid #a78bfa;
-    border-radius: 16px 16px 16px 4px;
+    border-radius: 16px 16px 4px 16px;
     padding: 8px 30px 8px 11px;
     font-size: 13px;
     font-weight: 800;
