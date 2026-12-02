@@ -1,7 +1,7 @@
 // js/demo.js — delad "Visa mig"-motor: stegvisa animerade genomgångar
 // som spelas upp i en overlay ovanför aktivitetsvyn. Varje modul
 // tillhandahåller en stegbyggare som returnerar { steps, onExit }.
-import { playSound } from './core.js';
+import { state,  playSound } from './core.js';
 import { runStepFlights } from './visuals.js';
 import { buildAlgoDemoSteps, generateAlgoQuestion } from './modules/algo.js';
 import { buildFracDemoSteps } from './modules/frac.js';
@@ -181,9 +181,10 @@ function renderDemoStep() {
     document.getElementById('demo-text').className =
         `text-base sm:text-lg text-slate-800 max-w-xl mx-auto mb-3 ${step.warn ? 'bg-amber-100 border-2 border-amber-400 rounded-2xl px-4 py-2.5' : ''}`;
     document.getElementById('demo-text').innerHTML =
-        `<div class="demo-fade demo-olle-narration"><div class="demo-olle-avatar">${owlSVG(getEquipped())}</div><div class="demo-olle-bubble">${kind}${step.text}</div></div>`;
-    // Olle berättar — demon läses upp automatiskt (om ljudet är på)
-    olleSpeak(step.text);
+        `<div class="demo-fade demo-olle-narration"><div class="demo-olle-avatar">${owlSVG(getEquipped())}</div><div class="demo-olle-bubble" onclick="demoSpeakStep()" title="Hör Olle läsa" style="cursor:pointer">${kind}${step.text}</div></div>`;
+    // Olle berättar högt bara om eleven valt autouppläsning (📖) —
+    // äldre elever ska slippa. Bubblan är alltid klickbar för uppläsning.
+    if (state.ttsAuto) olleSpeak(step.text);
 
     const visEl = document.getElementById('demo-visual');
     visEl.innerHTML = step.html || '';
@@ -212,4 +213,10 @@ function renderDemoStep() {
         ? `<button onclick="demoExit()" ${gate ? 'disabled title="Svara på frågan först!"' : ''}
             class="btn-3d bg-emerald-500 hover:bg-emerald-600 text-white font-display font-bold text-sm px-5 py-2 rounded-xl ${gate ? 'opacity-40' : ''}">✏️ Öva själv nu!</button>`
         : `<button onclick="demoNav(1)" class="btn-3d bg-violet-500 hover:bg-violet-600 text-white font-extrabold text-sm px-4 py-2 rounded-xl">Nästa ▶</button>`;
+}
+
+export function demoSpeakStep() {
+    if (!demo) return;
+    playSound?.('click');
+    olleSpeak(demo.steps[demo.idx]?.text || '');
 }
