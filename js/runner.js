@@ -11,22 +11,24 @@ const MODES = {
     mix: { icon: '🎲', label: 'Blandat' }
 };
 
-function genQuestion(mode, levelNum = 1) {
+function genQuestion(mode, levelNum = 1, adapt = 1) {
     const lvl = state.level || 'easy';
     const boost = (levelNum - 1) * 0.5; // varje nivå höjer taket
+    const sc = adapt; // adaptiv live-svårighet: 0.4 (mycket enklare) – 1.6
     const m = mode === 'mix' ? ['add', 'sub', 'mult'][Math.floor(Math.random() * 3)] : mode;
     if (m === 'add') {
-        const max = Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost));
+        const max = Math.max(6, Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost) * sc));
         const a = 2 + Math.floor(Math.random() * max), b = 2 + Math.floor(Math.random() * max);
         return { text: `${a} + ${b}`, answer: a + b };
     }
     if (m === 'sub') {
-        const max = Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost));
+        const max = Math.max(7, Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost) * sc));
         const a = 4 + Math.floor(Math.random() * max), b = 1 + Math.floor(Math.random() * a);
         return { text: `${a} − ${b}`, answer: a - b };
     }
     const cap = lvl === 'easy' ? 5 : lvl === 'medium' ? 10 : 12;
-    const maxA = Math.min(15, cap + Math.floor((levelNum - 1) / 2)), maxB = maxA === cap ? cap : Math.min(15, cap + 1);
+    const capA = Math.max(2, Math.round(cap * sc));
+    const maxA = Math.min(15, capA + Math.floor((levelNum - 1) / 2)), maxB = maxA === capA ? capA : Math.min(15, capA + 1);
     const a = 2 + Math.floor(Math.random() * (maxA - 1)), b = 2 + Math.floor(Math.random() * (maxB - 1));
     return { text: `${a} × ${b}`, answer: a * b };
 }
@@ -67,7 +69,7 @@ export function runnerGo(mode) {
         w: 900, h: 420,
         speed: 2.3, dist: 0, t: 0,
         hearts: 5, streak: 0, best: 0, cleared: 0,
-        level: 1, inLevel: 0, need: 4, levelBannerT: 0,
+        level: 1, inLevel: 0, need: 4, levelBannerT: 0, adapt: 1,
         obstacles: [], particles: [], clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
         playerY: 0, jumpT: -1, stumbleT: 0, px: 170, dash: null,
         typed: '', feedback: null, over: false, shakeT: 0
@@ -80,7 +82,7 @@ export function runnerGo(mode) {
 }
 
 function spawnObstacle(x) {
-    const q = genQuestion(R.mode, R.level);
+    const q = genQuestion(R.mode, R.level, R.adapt);
     R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, w: 84, h: 74 });
 }
 
@@ -152,6 +154,7 @@ function hitObstacle(o, wasWrong) {
     o.answered = true;
     R.hearts -= 1;
     R.streak = 0;
+    R.adapt = Math.max(0.4, R.adapt * 0.75); // adaptivt: nästa frågor blir enklare
     R.stumbleT = 30;
     R.shakeT = 18;
     R.typed = '';
@@ -168,6 +171,7 @@ function clearObstacle(o) {
     o.clearedByDash = true;
     R.streak += 1;
     R.cleared += 1;
+    R.adapt = Math.min(1.6, R.adapt * 1.06);
     R.best = Math.max(R.best, R.streak);
     R.typed = '';
     renderNumpad();
@@ -262,6 +266,7 @@ function submitAnswer() {
     else {
         playSound('wrong');
         R.feedback = { text: '🤔 Inte riktigt — räkna om!', life: 55, color: '#d97706' };
+        R.adapt = Math.max(0.4, R.adapt * 0.9);
         R.typed = '';
         renderNumpad();
         R.shakeT = 10;
