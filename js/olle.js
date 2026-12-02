@@ -84,6 +84,95 @@ function setMood(mood) {
     if (mood) w.classList.add(`olle-${mood}`);
 }
 
+
+// --- "Hur tänkte du?" — självförklaring efter rätt svar ---
+// Strategichips speglar de strategier ledtrådarna lär ut. Olle frågar ibland
+// (aldrig två gånger i rad tätt), eleven väljer fritt — även "jag gissade"
+// är ett helt ok svar som möts utan moralisering.
+const STRATEGY_LINES = {
+    bridge: { chip: '🌉 Bron till tia', reply: 'Bron till tia — det är ett riktigt proffsknep! 🌉' },
+    tens: { chip: '🔟 Tiotal först, sen ental', reply: 'Tiotal först — stark struktur att räkna med! 🔟' },
+    countup: { chip: '🐸 Räknade uppåt på tallinjen', reply: 'Att räkna uppåt istället för bakåt — smart val! 🐸' },
+    table: { chip: '📊 Gångertabellen rakt av', reply: 'När tabellen sitter i huvudet går det undan! 📊' },
+    doubleplus: { chip: '✌️ Dubbelt och sen lite till', reply: 'Dubbelt-strategin — den använder proffsen också! ✌️' },
+    split: { chip: '🍰 Delade upp i bitar', reply: 'Uppdelning är kanske det mest användbara knepet av alla! 🍰' },
+    multback: { chip: '🔄 Multiplikation baklänges', reply: 'Baklängestänket — division och multiplikation är ju syskon! 🔄' },
+    piles: { chip: '🍬 Tänkte i högar', reply: 'Högtänket är själva hjärtat i division! 🍬' },
+    tenbuddy: { chip: '🔟 Tiotalskompisar', reply: 'Tiotalskompisarna är guld värda — bra att du använder dem! 🔟' },
+    balance: { chip: '⚖️ Samma på båda sidor', reply: 'Balansvågs-tänket! Det är så matematiker tänker. ⚖️' },
+    whole: { chip: '🍫 Tänkte på helheten', reply: 'Att se helheten först — det är bråkförståelse på riktigt! 🍫' },
+    sixty: { chip: '⏰ Räknade i 60-bitar', reply: 'Sextiotalstänket — nu sitter klockan! ⏰' },
+    pattern: { chip: '🔁 Hittade mönstret', reply: 'Mönster är matematikens språk — du lyssnade! 🔁' },
+    visual: { chip: '👀 Tittade på bilden', reply: 'Att använda bilden är ett riktigt matematikerknep! 👀' },
+    head: { chip: '🧠 Räknade i huvudet', reply: 'Huvudräkning — imponerande! 🧠' },
+    guess: { chip: '😅 Jag gissade faktiskt', reply: 'Ärligt svar! 😄 Nästa fråga — prova ett knep och se om det känns säkrare.' }
+};
+const MODULE_STRATEGIES = {
+    mult: ['table', 'doubleplus', 'split'],
+    div: ['multback', 'piles'],
+    conn: ['tenbuddy', 'multback'],
+    combo: ['balance'],
+    scale: ['balance'],
+    frac: ['whole', 'split'],
+    clock: ['sixty'],
+    seq: ['pattern'],
+    algo: ['tens']
+};
+const GENERIC_STRATEGIES = ['visual', 'head'];
+
+function strategiesForView() {
+    const view = state.currentView;
+    let keys = [];
+    if (view === 'addsub') {
+        const q = state.currentAddSub || {};
+        if (q.jumps) keys.push('countup');
+        else if (!q.isSub && typeof q.a === 'number' && typeof q.b === 'number' && (q.a % 10) + (q.b % 10) >= 10) keys.push('bridge');
+        else keys.push('tens');
+        if (q.isSub) keys.push('countup');
+    }
+    keys = keys.concat(MODULE_STRATEGIES[view] || []);
+    if (!keys.length) keys.push('head');
+    keys.push(GENERIC_STRATEGIES[Math.floor(Math.random() * GENERIC_STRATEGIES.length)]);
+    keys.push('guess');
+    // max 4 chips, dedup — gissningsvalet ska ALDRI skäras bort
+    const dedup = [...new Set(keys)];
+    const nonGuess = dedup.filter(k => k !== 'guess').slice(0, 3);
+    return [...nonGuess, 'guess'];
+}
+
+let correctSinceAsk = 0;
+function maybeAskReflection() {
+    correctSinceAsk += 1;
+    if (correctSinceAsk < 3 || Math.random() < 0.5) return false;
+    correctSinceAsk = 0;
+    return true;
+}
+
+function showReflectionBubble(praise) {
+    const keys = strategiesForView();
+    const chips = keys.map(k => {
+        const s = STRATEGY_LINES[k];
+        return `<button class="olle-chip" onclick="olleStrategyPick('${k}')">${s.chip}</button>`;
+    }).join('');
+    const b = document.getElementById('olle-bubble');
+    if (!b) return;
+    b.innerHTML = `<div class="olle-ask">${praise} <strong>Hur tänkte du?</strong> 🤔</div>
+        <div class="olle-chips">${chips}</div>
+        <button onclick="olleSpeakCurrentBubble()" class="olle-bubble-speaker" title="Läs upp">🔊</button>`;
+    b.dataset.text = 'Hur tänkte du?';
+    b.classList.remove('olle-bubble-hide');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => b.classList.add('olle-bubble-hide'), 12000);
+}
+
+export function olleStrategyPick(key) {
+    playSound('click');
+    const s = STRATEGY_LINES[key];
+    if (!s) return;
+    if (key === 'guess') correctSinceAsk = Math.min(correctSinceAsk, 1); // ärlighet belönas inte med tystnad, men spärra inte heller
+    showBubble(s.reply);
+}
+
 // Reaktion på feedback — anropas från showFeedback via window.__olleReact
 function onFeedback(isSuccess) {
     if (!visibleExerciseView()) return;
@@ -91,8 +180,14 @@ function onFeedback(isSuccess) {
         wrongStreak = 0;
         clearHintPulse();
         setMood('celebrate');
-        showBubble(pick(CORRECT_LINES));
+        const praise = pick(CORRECT_LINES);
+        if (!document.body.classList.contains('battle-active') && maybeAskReflection()) {
+            showReflectionBubble(praise);
+        } else {
+            showBubble(praise);
+        }
     } else {
+        correctSinceAsk = Math.max(0, correctSinceAsk - 1); // fel bryter reflektionsrytmen lite
         wrongStreak += 1;
         setMood('encourage');
         if (wrongStreak >= 2) {

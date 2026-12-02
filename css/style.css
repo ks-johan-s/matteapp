@@ -1306,3 +1306,34 @@ body.battle-active #olle-guide,
 body.focus-mode-active #olle-guide {
     display: none;
 }
+
+/* --- Hur tänkte du? — reflektionschips i Olles bubbla --- */
+#olle-bubble:has(.olle-chips) {
+    max-width: 240px;
+    padding-right: 11px;
+}
+.olle-ask {
+    margin-bottom: 7px;
+}
+.olle-chips {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.olle-chip {
+    text-align: left;
+    background: #f5f3ff;
+    border: 1.5px solid #c4b5fd;
+    border-radius: 10px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #4c1d95;
+    cursor: pointer;
+    transition: background 0.12s ease, transform 0.12s ease;
+}
+.olle-chip:hover {
+    background: #ede9fe;
+    transform: translateX(2px);
+}
+.olle-chip:active { transform: scale(0.97); }
