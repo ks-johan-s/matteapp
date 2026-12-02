@@ -347,9 +347,9 @@ export function renderClockSVG(hours, minutes, size = 190, interactive = false, 
     } else if (opts.minCounts) {
         for (let t = 5; t <= minutes; t += 5) {
             const ang = (t / 60) * Math.PI * 2 - Math.PI / 2;
-            const lx = cx + (r * 1.02) * Math.cos(ang);
-            const ly = cy + (r * 1.02) * Math.sin(ang) + size * 0.018;
-            minCountsHtml += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="${size * 0.062}" fill="#0284c7" class="demo-tick-count" style="animation-delay:${t * 0.055}s">${t}</text>`;
+            const lx = cx + (r * 1.15) * Math.cos(ang);
+            const ly = cy + (r * 1.15) * Math.sin(ang) + size * 0.02;
+            minCountsHtml += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="${size * 0.068}" fill="#0284c7" stroke="#ffffff" stroke-width="3.5" paint-order="stroke" class="demo-tick-count" style="animation-delay:${t * 0.055}s">${t}</text>`;
         }
     }
 
@@ -373,7 +373,7 @@ export function renderClockSVG(hours, minutes, size = 190, interactive = false, 
         : '';
 
     return `
-        <svg id="${interactive ? 'sandbox-clock-svg' : ''}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="drop-shadow-sm ${interactive ? 'cursor-pointer' : ''}"${(opts.handLabels || opts.allMinCounts) ? ' style="overflow:visible"' : ''}>
+        <svg id="${interactive ? 'sandbox-clock-svg' : ''}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="drop-shadow-sm ${interactive ? 'cursor-pointer' : ''}"${(opts.handLabels || opts.allMinCounts || opts.minCounts) ? ' style="overflow:visible"' : ''}>
             <circle cx="${cx}" cy="${cy}" r="${r + 6}" fill="#7c3aed" />
             <circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffffff" />
             ${ticksHtml}

@@ -564,6 +564,113 @@ export function checkSandboxTarget() {
 // "Visa mig": visarna sveper fram och lyfts fram var för sig med
 // befintliga clock-hand-animationen och focus-dimningen.
 export function buildClockDemoSteps() {
+    if (state.clockSubMode === 'digital') return buildClockDigitalDemo();
+    if (state.clockSubMode === 'convert') return buildClockConvertDemo();
+    return buildClockAnalogDemo();
+}
+
+// 🖥️ Digital ↔ analog: siffrorna FÖRE kolonet är timvisaren, siffrorna
+// EFTER är minutvisaren. Färgkodningen matchar visarna (ros=tim, blå=min).
+function buildClockDigitalDemo() {
+    const h = 4, m = 15;
+    const clock = (focus, opts = {}) => renderClockSVG(h, m, 190, false, focus, opts);
+    const still = { noSweep: true };
+    // LCD-siffra grupperad: tim-del i ros, min-del i blå – samma färger som visarna
+    const lcd = (hh, mm, hiH = false, hiM = false, dimRest = false) => {
+        const hCls = hiH ? 'demo-hl-h' : (dimRest && hiM ? 'demo-dim' : '');
+        const mCls = hiM ? 'demo-hl-m' : (dimRest && hiH ? 'demo-dim' : '');
+        return `<div class="digital-lcd text-3xl sm:text-4xl bg-slate-900 border-3 border-slate-700 rounded-2xl px-5 py-4 inline-block shadow-inner"><span class="${hCls}">${String(hh).padStart(2, '0')}</span><span class="demo-dim">:</span><span class="${mCls}">${String(mm).padStart(2, '0')}</span></div>`;
+    };
+    const duo = (clockHtml, lcdHtml) => `
+        <div class="flex items-center justify-center gap-4 sm:gap-6 flex-wrap">
+            <div>${clockHtml}</div>
+            <div>${lcdHtml}</div>
+        </div>`;
+    return { steps: [
+        { text: `<p>Samma tid kan visas på <strong>två sätt</strong>! Med visare på den analoga klockan – och med siffror på den <strong>digitala</strong>. De berättar exakt samma sak!</p>`,
+          html: duo(clock(null), lcd(h, m)) },
+        { text: `<p>Siffrorna <strong>före kolonet</strong> är <span class="text-rose-600 font-bold">timmarna</span> <span class="demo-tag" style="background:#ffe4e6;color:#be123c">04 = timmar</span> – samma sak som den <span class="text-rose-600 font-bold">korta visaren</span>! Den har passerat 4.</p>`,
+          html: duo(clock('hour', { ...still, handLabels: true }), lcd(h, m, true, false, true)) },
+        { text: `<p>Siffrorna <strong>efter kolonet</strong> är <span class="text-sky-600 font-bold">minuterna</span> <span class="demo-tag" style="background:#e0f2fe;color:#075985">15 = minuter</span> – den <span class="text-sky-600 font-bold">långa visaren</span>! Räkna märkena: 5, 10, <strong>15</strong>.</p>`,
+          html: duo(clock('min', { ...still, handLabels: true, minCounts: true }), lcd(h, m, false, true, true)) },
+        { text: `<p>Se upp med nollan! <strong>Fem</strong> minuter över skrivs <strong>05</strong> – med en nolla framför. Minuterna har alltid <strong>två siffror</strong> på den digitala klockan.</p>`,
+          warn: true,
+          html: duo(
+              renderClockSVG(9, 5, 190, false, null, { ...still }),
+              `<div class="digital-lcd text-3xl sm:text-4xl bg-slate-900 border-3 border-slate-700 rounded-2xl px-5 py-4 inline-block shadow-inner"><span class="demo-dim">09:</span><span class="demo-hl-zero">0</span><span class="demo-hl-m">5</span></div>`) },
+        { text: `<p><strong>Din tur!</strong> Vilken digital tid visar klockan?</p>`,
+          html: `<div class="flex justify-center">${renderClockSVG(8, 45, 190, false, null, { ...still })}</div>`,
+          guess: { options: [
+              { label: '09:45', ok: false },
+              { label: '08:45', ok: true },
+              { label: '08:54', ok: false },
+          ] },
+          doneText: `08:45! Timvisaren har inte hunnit fram till 9 än – den är på väg men fortfarande i timme 8. Kolla alltid var den korta visaren har PASSERAT! 🎉` },
+    ] };
+}
+
+// 🔁 Tidsomvandling: det centrala är VARFÖR det är 60 — minutvisarens
+// hela varv. Sedan byggs omvandlingen upp med 60-bitars segment.
+function buildClockConvertDemo() {
+    const still = { noSweep: true };
+    // Klocka vid 12:00 där minutmärkena tänds ett i taget runt hela tavlan
+    // (minutes=60 gör att alla märken 5..60 räknas upp medan visarna står på 12)
+    const fullLap = `<div class="flex justify-center">${renderClockSVG(11, 60, 200, false, null, { ...still, minCounts: true })}</div>`;
+    // Segmentbit som flyger in – byggstenen i alla omvandlingar
+    const seg = (label, color, delay, extraCls = '') =>
+        `<div class="demo-fly-down px-4 py-2.5 rounded-xl text-sm font-extrabold text-white ${extraCls}" style="background:${color};animation-delay:${delay}s">${label}</div>`;
+    const bar = (parts) => `<div class="flex justify-center items-end gap-1.5 my-3 flex-wrap">${parts}</div>`;
+    const popEq = (txt, delay) => `<div class="demo-pop font-display font-extrabold text-xl sm:text-2xl text-violet-800 mt-2" style="animation-delay:${delay}s">${txt}</div>`;
+    return { steps: [
+        { text: `<p>Hur många minuter är en timme? <strong>Följ minutvisaren ett helt varv</strong> och räkna märkena när de tänds: 5, 10, 15 … ända runt!</p>`,
+          html: fullLap },
+        { text: `<p>Ett helt varv = <strong>60 minuter</strong> – och då har det gått exakt <strong>1 timme</strong>! Tiden räknas alltså i <strong>sextiotal</strong>, inte i tiotal som våra vanliga siffror.</p>`,
+          html: bar(
+              seg('60 min', '#8b5cf6', 0.1) +
+              `<div class="demo-pop text-2xl font-extrabold text-violet-400 px-1" style="animation-delay:0.5s">=</div>` +
+              seg('1 timme', '#e11d48', 0.7)) +
+              popEq('1 h = 60 min — kom ihåg den!', 1.1) },
+        { text: `<p>Många råkar tänka "1 timme = 100 minuter" för att vi är vana vid hundratal. Men tiden är ingen tiotalssiffra – <strong>klockan tickar i 60-bitar</strong>!</p>`,
+          warn: true,
+          html: `
+            <div class="flex flex-col items-center gap-3 my-2">
+              <div class="flex items-center gap-2">
+                <div class="demo-pop px-4 py-2 rounded-xl text-sm font-extrabold text-white line-through opacity-60" style="background:#94a3b8;animation-delay:0.2s">1 h = 100 min?</div>
+                <div class="demo-pop text-2xl" style="animation-delay:0.6s">❌</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="demo-pop px-4 py-2 rounded-xl text-sm font-extrabold text-white" style="background:#16a34a;animation-delay:0.9s">1 h = 60 min!</div>
+                <div class="demo-pop text-2xl" style="animation-delay:1.2s">✅</div>
+              </div>
+            </div>` },
+        { text: `<p>Titta hur omvandlingen byggs: <strong>2 timmar och 10 minuter</strong> – varje timme blir en 60-bit, sen kommer minuterna som en egen bit:</p>`,
+          html: bar(
+              seg('1 h = 60', '#8b5cf6', 0.2) +
+              seg('1 h = 60', '#8b5cf6', 0.9) +
+              seg('10 min', '#f59e0b', 1.6)) +
+              popEq('60 + 60 + 10 = <strong>130 minuter</strong>!', 2.3) },
+        { text: `<p>Samma 60 gäller för sekunder! <strong>1 minut = 60 sekunder.</strong> Tre minuter blir tre 60-bitar:</p>`,
+          html: bar(
+              seg('1 min = 60 s', '#0ea5e9', 0.2) +
+              seg('1 min = 60 s', '#0ea5e9', 0.8) +
+              seg('1 min = 60 s', '#0ea5e9', 1.4)) +
+              popEq('60 + 60 + 60 = <strong>180 sekunder</strong>!', 2.0) },
+        { text: `<p><strong>Din tur!</strong> Hur många minuter är 3 timmar?</p>`,
+          html: `<div class="flex justify-center items-center gap-3 sm:gap-4 flex-wrap">
+              <div class="font-display font-extrabold text-2xl sm:text-3xl text-white bg-violet-500 rounded-2xl px-5 py-3 shadow">3 h</div>
+              <div class="text-3xl text-violet-400 font-extrabold">➔</div>
+              <div class="font-display font-extrabold text-2xl sm:text-3xl text-violet-700 bg-violet-100 border-2 border-dashed border-violet-400 rounded-2xl px-5 py-3">? min</div>
+          </div>`,
+          guess: { options: [
+              { label: '300 min', ok: false },
+              { label: '180 min', ok: true },
+              { label: '63 min', ok: false },
+          ] },
+          doneText: `180 minuter! 3 × 60 = 180 – inte 300, för tiden räknas i sextiotal. Du har knäckt 100-fällan! 🎉` },
+    ] };
+}
+
+function buildClockAnalogDemo() {
     const h = 4, m = 15;
     const clock = (focus, opts = {}) => `<div class="flex justify-center">${renderClockSVG(h, m, 215, false, focus, opts)}</div>`;
     // Visarna sveper bara fram i första steget – sen står de kvar mellan
