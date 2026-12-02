@@ -75,6 +75,13 @@ function updateBattleHud() {
     }
     const myBar = document.getElementById('battle-bar-me');
     if (myBar) myBar.style.width = `${(battle.times.length / BATTLE_TOTAL) * 100}%`;
+    // Live-motståndare: stapeln drivs av riktiga framstegsmeddelanden
+    if (battle.liveOpponent && typeof live !== 'undefined' && live) {
+        const ob = document.getElementById('battle-bar-ghost');
+        if (ob) ob.style.width = `${Math.min(1, (live.oppProgress || 0) / BATTLE_TOTAL) * 100}%`;
+        const lbl = document.getElementById('battle-ghost-status');
+        if (lbl) lbl.textContent = live.dropped ? '👻 lämnade' : `⚡ ${live.oppName || 'motståndare'}`;
+    }
     // Spöket: interpolera inom pågående fråga utifrån inspelade tider
     if (battle.ghost) {
         const ghostBar = document.getElementById('battle-bar-ghost');
@@ -109,7 +116,7 @@ function buildHud() {
         </div>
         <div class="mt-1.5 space-y-1">
             <div class="h-2.5 bg-white/80 rounded-full overflow-hidden"><div id="battle-bar-me" class="h-full bg-gradient-to-r from-rose-400 to-rose-500 rounded-full transition-all duration-500" style="width:0%"></div></div>
-            ${battle.ghost ? `<div class="h-2.5 bg-white/80 rounded-full overflow-hidden"><div id="battle-bar-ghost" class="h-full bg-gradient-to-r from-slate-400 to-slate-500 rounded-full" style="width:0%"></div></div>
+            ${(battle.ghost || battle.liveOpponent) ? `<div class="h-2.5 bg-white/80 rounded-full overflow-hidden"><div id="battle-bar-ghost" class="h-full bg-gradient-to-r from-slate-400 to-slate-500 rounded-full transition-all duration-500" style="width:0%"></div></div>
             <div id="battle-ghost-status" class="text-[10px] font-bold text-slate-500 text-right"></div>` : ''}
         </div>`;
     document.body.appendChild(hud);
@@ -158,6 +165,9 @@ function onBattleSolved() {
     const dt = Math.round((performance.now() - battle.qStart) / 100); // tiondelar
     battle.times.push(Math.max(1, dt));
     battle.qStart = null;
+    if (battle.liveOpponent && typeof live !== 'undefined' && live?.conn?.open) {
+        live.conn.send({ type: 'progress', n: battle.times.length, t: battle.times.reduce((a, b) => a + b, 0) });
+    }
     updateBattleHud();
     setTimeout(() => {
         if (!battle) return;
@@ -172,6 +182,38 @@ function finishBattle() {
     clearInterval(battle.hudTimer);
     battle.observer.disconnect();
     const total = battle.times.reduce((a, b) => a + b, 0);
+
+    // Live-läge: egen resultatskärm när motståndarens sluttid anlänt
+    if (battle.liveOpponent && typeof live !== 'undefined' && live) {
+        if (live.conn?.open) live.conn.send({ type: 'done', times: battle.times });
+        document.getElementById('battle-hud')?.remove();
+        const waitOverlay = () => {
+            const ov = document.createElement('div');
+            ov.id = 'battle-end-overlay';
+            ov.className = 'fixed inset-0 z-[95] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs';
+            ov.innerHTML = `<div class="bg-white rounded-3xl border-4 border-sky-400 shadow-2xl p-6 max-w-sm w-full text-center">
+                <div class="text-5xl mb-1 animate-bounce-slow inline-block">⏳</div>
+                <h2 class="font-display font-bold text-xl text-slate-900">Du är i mål på ${fmtTime(total)}!</h2>
+                <p class="text-sm text-slate-600 mt-2">Väntar på att ${live.oppName || 'motståndaren'} kör klart...</p>
+            </div>`;
+            document.body.appendChild(ov);
+        };
+        if (!live.oppDone && !live.dropped) {
+            waitOverlay();
+            const poll = setInterval(() => {
+                if (!live) { clearInterval(poll); return; }
+                if (live.oppDone || live.dropped) {
+                    clearInterval(poll);
+                    document.getElementById('battle-end-overlay')?.remove();
+                    showLiveResult(total);
+                }
+            }, 400);
+        } else {
+            showLiveResult(total);
+        }
+        battle.finished = true;
+        return;
+    }
     const meData = { n: battle.name, s: battle.seed, d: battle.difficulty, t: battle.times, v: battle.topic };
     const link = battleLink(meData);
     document.getElementById('battle-hud')?.remove();
@@ -229,6 +271,10 @@ export function copyBattleLink() {
 }
 
 export function abortBattle(navHome) {
+    if (typeof live !== 'undefined' && live && !document.getElementById('battle-end-overlay')) {
+        try { live.conn?.send({ type: 'bye' }); } catch (e) {}
+        liveCleanup();
+    }
     if (!battle) {
         // Lobbyn kan vara öppen innan något battle-objekt skapats — stäng den ändå.
         document.getElementById('battle-lobby-overlay')?.remove();
@@ -293,6 +339,14 @@ function openBattleLobby(ghost) {
             `}
             <input id="battle-name-input" maxlength="16" placeholder="Ditt namn..." class="mt-4 w-full text-center font-bold text-lg border-2 border-rose-200 rounded-2xl px-3 py-2.5 focus:outline-none focus:border-rose-400">
             <button onclick="beginBattle()" class="btn-3d w-full mt-3 bg-gradient-to-r from-rose-500 to-orange-500 text-white font-display font-bold px-4 py-3 rounded-2xl text-lg">${ghost ? '⚔️ Anta utmaningen' : '⚔️ Starta battle'}</button>
+            ${!ghost ? `
+            <div class="mt-3 pt-3 border-t border-slate-200">
+                <div class="text-[11px] font-bold text-slate-500 mb-2">eller spela samtidigt mot någon i rummet:</div>
+                <div class="flex gap-2">
+                    <button onclick="hostLiveBattle()" class="flex-1 text-sm font-bold px-3 py-2.5 rounded-xl bg-sky-100 hover:bg-sky-200 border border-sky-300 text-sky-900">📡 Skapa live-rum <span class="text-[9px] bg-amber-200 text-amber-800 px-1 rounded">exp</span></button>
+                    <button onclick="joinLiveBattle()" class="flex-1 text-sm font-bold px-3 py-2.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900">🔗 Gå med med kod</button>
+                </div>
+            </div>` : ''}
             <button onclick="abortBattle(false)" class="mt-2 text-sm font-bold text-slate-500 hover:text-slate-700">Avbryt</button>
         </div>`;
     document.body.appendChild(ov);
@@ -346,4 +400,291 @@ export function checkBattleHash() {
     openBattleLobby(data);
 }
 
-Object.assign(window, { startBattle, beginBattle, abortBattle, restartBattle, copyBattleLink, pickBattleTopic });
+
+
+function showLiveResult(myTotal) {
+    if (!live) return;
+    const oppTotal = live.oppDone ? live.oppDone.total : null;
+    const dropped = live.dropped && !oppTotal;
+    const won = oppTotal !== null && myTotal < oppTotal;
+    const tied = oppTotal !== null && myTotal === oppTotal;
+    const ov = document.createElement('div');
+    ov.id = 'battle-end-overlay';
+    ov.className = 'fixed inset-0 z-[95] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs';
+    ov.innerHTML = `
+        <div class="bg-white rounded-3xl border-4 border-sky-400 shadow-2xl p-6 max-w-md w-full text-center">
+            <div class="text-5xl mb-1">${dropped ? '😢' : won ? '🏆' : tied ? '🤝' : '💪'}</div>
+            <h2 class="font-display font-bold text-2xl text-slate-900">${dropped ? 'Motståndaren lämnade' : won ? 'Du vann!' : tied ? 'Oavgjort!' : live.oppName + ' vann!'}</h2>
+            <div class="mt-3 space-y-1.5 text-left">
+                <div class="flex justify-between bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 font-bold text-sm"><span>🧑 ${live.myName} (du)</span><span>${fmtTime(myTotal)}</span></div>
+                <div class="flex justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-sm"><span>⚡ ${live.oppName || 'Motståndare'}</span><span>${oppTotal !== null ? fmtTime(oppTotal) : 'avbröt'}</span></div>
+            </div>
+            <div class="flex gap-2.5 mt-4">
+                <button onclick="endLiveAndHome()" class="btn-3d flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-display font-bold px-4 py-3 rounded-2xl">Tillbaka</button>
+            </div>
+        </div>`;
+    document.body.appendChild(ov);
+    playSound(won ? 'correct' : 'click');
+}
+
+export function endLiveAndHome() {
+    try { live?.conn?.send({ type: 'bye' }); } catch (e) {}
+    liveCleanup();
+    abortBattle(true);
+}
+
+/* =============================================================
+   LIVE-BATTLE (EXPERIMENTELLT) — äkta samtidigt spel via WebRTC
+   PeerJS molnsignaling, ingen egen server. Värd skapar rumskod,
+   gäst ansluter, båda ser varandras framsteg i realtid.
+============================================================== */
+let peerJsReady = null;
+function loadPeerJs() {
+    if (peerJsReady) return peerJsReady;
+    peerJsReady = new Promise((resolve, reject) => {
+        if (window.Peer) { resolve(); return; }
+        const sc = document.createElement('script');
+        sc.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+        sc.onload = () => resolve();
+        sc.onerror = () => { peerJsReady = null; reject(new Error('peerjs load failed')); };
+        document.head.appendChild(sc);
+    });
+    return peerJsReady;
+}
+
+let live = null; // { peer, conn, isHost, code, myName, oppName, oppProgress, race }
+
+function liveCleanup() {
+    try { live?.conn?.close(); } catch (e) {}
+    try { live?.peer?.destroy(); } catch (e) {}
+    live = null;
+}
+
+function makeRoomCode() {
+    const alpha = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let c = '';
+    for (let i = 0; i < 4; i++) c += alpha[Math.floor(Math.random() * alpha.length)];
+    return c;
+}
+
+function showLiveError(msg) {
+    const el = document.getElementById('live-status');
+    if (el) {
+        el.innerHTML = `<span class="text-rose-600">⚠️ ${msg}</span><br><span class="text-slate-500 text-xs">Live-läget kräver att WebRTC inte blockeras — prova spökläget istället, det funkar alltid!</span>`;
+    }
+}
+
+// ---- VÄRD ----
+export function hostLiveBattle() {
+    playSound('click');
+    document.getElementById('battle-lobby-overlay')?.remove();
+    const ov = document.createElement('div');
+    ov.id = 'battle-lobby-overlay';
+    ov.className = 'fixed inset-0 z-[95] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs';
+    ov.innerHTML = `
+        <div class="bg-white rounded-3xl border-4 border-sky-400 shadow-2xl p-6 max-w-sm w-full text-center">
+            <div class="text-5xl mb-1">📡</div>
+            <h2 class="font-display font-bold text-2xl text-slate-900">Live-battle <span class="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full align-middle">experimentellt</span></h2>
+            <input id="live-name-input" maxlength="16" placeholder="Ditt namn..." class="mt-3 w-full text-center font-bold text-lg border-2 border-sky-200 rounded-2xl px-3 py-2.5 focus:outline-none focus:border-sky-400">
+            <div class="mt-3 grid grid-cols-2 gap-1.5" id="battle-topic-grid">
+                ${Object.entries(BATTLE_TOPICS).map(([key, t]) => `
+                    <button onclick="pickBattleTopic('${key}')" data-topic="${key}" class="battle-topic-btn text-xs font-bold px-2 py-2 rounded-xl border-2 ${key === 'mix' ? 'border-sky-400 bg-sky-50 text-sky-900' : 'border-slate-200 bg-white text-slate-600 hover:border-sky-200'}">${t.name}</button>
+                `).join('')}
+            </div>
+            <button onclick="createLiveRoom()" class="btn-3d w-full mt-3 bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-display font-bold px-4 py-3 rounded-2xl text-lg">Skapa rum</button>
+            <div id="live-status" class="mt-3 text-sm font-bold text-slate-600"></div>
+            <button onclick="closeLiveLobby()" class="mt-2 text-sm font-bold text-slate-500 hover:text-slate-700">Avbryt</button>
+        </div>`;
+    document.body.appendChild(ov);
+    window.__battleTopicChoice = 'mix';
+    setTimeout(() => document.getElementById('live-name-input')?.focus(), 100);
+}
+
+export async function createLiveRoom() {
+    const name = (document.getElementById('live-name-input')?.value || '').trim() || 'Värden';
+    const status = document.getElementById('live-status');
+    if (status) status.textContent = 'Kopplar upp...';
+    try {
+        await loadPeerJs();
+    } catch (e) {
+        showLiveError('Kunde inte ladda spelbiblioteket (nätvärsblockering?)');
+        return;
+    }
+    const code = makeRoomCode();
+    liveCleanup();
+    live = { isHost: true, code, myName: name, oppProgress: 0, oppDone: null, myProgress: 0 };
+    try {
+        live.peer = new Peer('matteaventyr-live-' + code, { debug: 0 });
+    } catch (e) {
+        showLiveError('WebRTC stöds inte i den här webbläsaren');
+        return;
+    }
+    live.peer.on('open', () => {
+        if (status) status.innerHTML = `
+            <div class="bg-sky-50 border-2 border-sky-300 rounded-2xl p-3">
+                <div class="text-xs text-slate-500 font-bold">Rumskod — ropa ut eller skriv på tavlan:</div>
+                <div class="font-display font-extrabold text-4xl tracking-[0.3em] text-sky-700 my-1">${code}</div>
+                <div class="text-xs text-slate-500">Väntar på motspelare...</div>
+            </div>`;
+    });
+    live.peer.on('connection', (conn) => {
+        live.conn = conn;
+        conn.on('data', (msg) => handleLiveMessage(msg));
+        conn.on('close', () => handleLiveDrop());
+        conn.on('open', () => {
+            // värd väntar på join-meddelandet innan start-knappen visas
+        });
+    });
+    live.peer.on('error', (err) => {
+        if (err.type === 'unavailable-id') {
+            // koden upptagen — försök med ny
+            live.peer.destroy();
+            createLiveRoomRetry(name);
+        } else {
+            showLiveError('Anslutningsfel: ' + err.type);
+        }
+    });
+}
+
+function createLiveRoomRetry(name) {
+    const input = document.getElementById('live-name-input');
+    if (input) input.value = name;
+    createLiveRoom();
+}
+
+// ---- GÄST ----
+export function joinLiveBattle() {
+    playSound('click');
+    document.getElementById('battle-lobby-overlay')?.remove();
+    const ov = document.createElement('div');
+    ov.id = 'battle-lobby-overlay';
+    ov.className = 'fixed inset-0 z-[95] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs';
+    ov.innerHTML = `
+        <div class="bg-white rounded-3xl border-4 border-emerald-400 shadow-2xl p-6 max-w-sm w-full text-center">
+            <div class="text-5xl mb-1">🔗</div>
+            <h2 class="font-display font-bold text-2xl text-slate-900">Gå med i live-battle</h2>
+            <input id="live-name-input" maxlength="16" placeholder="Ditt namn..." class="mt-3 w-full text-center font-bold text-lg border-2 border-emerald-200 rounded-2xl px-3 py-2.5 focus:outline-none focus:border-emerald-400">
+            <input id="live-code-input" maxlength="4" placeholder="KOD" class="mt-2 w-full text-center font-display font-extrabold text-2xl tracking-[0.3em] uppercase border-2 border-emerald-200 rounded-2xl px-3 py-2.5 focus:outline-none focus:border-emerald-400">
+            <button onclick="connectLiveRoom()" class="btn-3d w-full mt-3 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-display font-bold px-4 py-3 rounded-2xl text-lg">Anslut</button>
+            <div id="live-status" class="mt-3 text-sm font-bold text-slate-600"></div>
+            <button onclick="closeLiveLobby()" class="mt-2 text-sm font-bold text-slate-500 hover:text-slate-700">Avbryt</button>
+        </div>`;
+    document.body.appendChild(ov);
+    setTimeout(() => document.getElementById('live-name-input')?.focus(), 100);
+}
+
+export async function connectLiveRoom() {
+    const name = (document.getElementById('live-name-input')?.value || '').trim() || 'Gästen';
+    const code = (document.getElementById('live-code-input')?.value || '').trim().toUpperCase();
+    if (code.length !== 4) { showLiveError('Skriv in den 4-siffriga koden'); return; }
+    const status = document.getElementById('live-status');
+    if (status) status.textContent = 'Kopplar upp...';
+    try { await loadPeerJs(); } catch (e) { showLiveError('Kunde inte ladda spelbiblioteket'); return; }
+    liveCleanup();
+    live = { isHost: false, code, myName: name, oppProgress: 0, oppDone: null, myProgress: 0 };
+    try {
+        live.peer = new Peer({ debug: 0 });
+    } catch (e) { showLiveError('WebRTC stöds inte'); return; }
+    live.peer.on('open', () => {
+        const conn = live.peer.connect('matteaventyr-live-' + code, { reliable: true });
+        live.conn = conn;
+        conn.on('open', () => {
+            conn.send({ type: 'join', name });
+            if (status) status.textContent = 'Ansluten! Väntar på att värden startar...';
+        });
+        conn.on('data', (msg) => handleLiveMessage(msg));
+        conn.on('close', () => handleLiveDrop());
+        setTimeout(() => {
+            if (live && !live.oppName && status) showLiveError('Inget svar — stämmer koden?');
+        }, 6000);
+    });
+    live.peer.on('error', (err) => {
+        if (err.type === 'peer-unavailable') showLiveError('Hittar inget rum med den koden — stämmer den?');
+        else showLiveError('Anslutningsfel: ' + err.type);
+    });
+}
+
+// ---- PROTOKOLL ----
+function handleLiveMessage(msg) {
+    if (!live || !msg) return;
+    const status = document.getElementById('live-status');
+    if (msg.type === 'join' && live.isHost) {
+        live.oppName = String(msg.name || 'Gästen').slice(0, 16);
+        live.conn.send({ type: 'welcome', name: live.myName });
+        if (status) status.innerHTML = `
+            <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3">
+                <strong>${live.oppName}</strong> har anslutit! 🎉
+            </div>
+            <button onclick="launchLiveRace()" class="btn-3d w-full mt-3 bg-gradient-to-r from-rose-500 to-orange-500 text-white font-display font-bold px-4 py-3 rounded-2xl text-lg">⚔️ Starta racet!</button>`;
+        playSound('correct');
+    }
+    if (msg.type === 'welcome' && !live.isHost) {
+        live.oppName = String(msg.name || 'Värden').slice(0, 16);
+        if (status) status.innerHTML = `Spelar mot <strong>${live.oppName}</strong> — väntar på start...`;
+    }
+    if (msg.type === 'start') {
+        live.race = { seed: msg.seed, topic: msg.topic, difficulty: msg.difficulty };
+        document.getElementById('battle-lobby-overlay')?.remove();
+        beginLiveRace();
+    }
+    if (msg.type === 'progress') {
+        live.oppProgress = msg.n;
+        live.oppTime = msg.t;
+    }
+    if (msg.type === 'done') {
+        live.oppDone = { times: msg.times, total: msg.times.reduce((a, b) => a + b, 0) };
+    }
+    if (msg.type === 'bye') handleLiveDrop();
+}
+
+function handleLiveDrop() {
+    if (!live) return;
+    if (battle && !battle.finished) {
+        // motspelaren försvann mitt i racet — informera men låt spelaren köra klart
+        const hud = document.getElementById('battle-hud-text');
+        if (hud) hud.innerHTML += ' <span class="text-slate-500">(motspelaren lämnade 😢)</span>';
+        if (live) live.dropped = true;
+    } else {
+        showLiveError('Motspelaren kopplade ner');
+    }
+}
+
+export function closeLiveLobby() {
+    liveCleanup();
+    document.getElementById('battle-lobby-overlay')?.remove();
+    playSound('click');
+}
+
+// ---- RACET ----
+export function launchLiveRace() {
+    if (!live?.conn) return;
+    const race = {
+        seed: Math.floor(Math.random() * 1e9),
+        topic: window.__battleTopicChoice || 'mix',
+        difficulty: state.difficulty
+    };
+    live.conn.send({ type: 'start', ...race });
+    live.race = race;
+    document.getElementById('battle-lobby-overlay')?.remove();
+    beginLiveRace();
+}
+
+function beginLiveRace() {
+    const race = live.race;
+    battle = {
+        name: live.myName,
+        ghost: null,
+        liveOpponent: { name: live.oppName },
+        seed: race.seed,
+        topic: race.topic,
+        difficulty: race.difficulty,
+        prevDifficulty: state.difficulty,
+        prevClockSubMode: state.clockSubMode
+    };
+    state.levelStepKey = '';
+    if (state.difficulty !== race.difficulty) window.setDifficulty(race.difficulty);
+    if (state.clockSubMode === 'sandbox') setClockSubMode('mix');
+    countdownThen(startBattleRun);
+}
+
+Object.assign(window, { startBattle, beginBattle, abortBattle, restartBattle, copyBattleLink, pickBattleTopic, hostLiveBattle, joinLiveBattle, createLiveRoom, connectLiveRoom, launchLiveRace, closeLiveLobby, endLiveAndHome });
