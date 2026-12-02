@@ -69,7 +69,7 @@ export function runnerGo(mode) {
         hearts: 3, streak: 0, best: 0, cleared: 0,
         level: 1, inLevel: 0, need: 4, levelBannerT: 0,
         obstacles: [], particles: [], clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
-        playerY: 0, jumpT: -1, stumbleT: 0,
+        playerY: 0, jumpT: -1, stumbleT: 0, px: 170, dash: null,
         typed: '', feedback: null, over: false, shakeT: 0
     };
     spawnObstacle(700);
@@ -107,14 +107,39 @@ function tick() {
     const gap = Math.max(380, 560 - R.cleared * 8);
     if (!last || last.x < R.w - gap) spawnObstacle();
     // kollision?
-    const px = 170;
+    const px = R.px;
     for (const o of R.obstacles) {
-        if (!o.answered && o.x < px + 40 && o.x > px - 90) {
+        if (!o.answered && !o.dashTarget && o.x < px + 40 && o.x > px - 90) {
             // träff! fel svar eller inget svar alls
             hitObstacle(o, false);
         }
     }
     R.obstacles = R.obstacles.filter(o => o.x > -140 && !o.gone);
+    // dash-sekvensen: spring fram → hoppa över → glid tillbaka
+    if (R.dash) {
+        const d = R.dash;
+        if (d.phase === 'run') {
+            R.px += 7; // sprint!
+            const targetX = Math.max(d.o.x, R.px);
+            if (R.px >= d.o.x - 26 || d.o.x <= R.px + 10) {
+                d.phase = 'jump';
+                R.jumpT = 0;
+            }
+        } else if (d.phase === 'jump') {
+            R.px += 2.5; // fortsatt fart i luften
+            if (!d.shattered && R.jumpT > 14) {
+                // mitthöjd över hindret — DÅ sprängs det!
+                d.shattered = true;
+                burst(d.o.x + 40, 310, '#fbbf24', 18);
+                playSound('correct');
+                d.o.gone = true;
+            }
+            if (R.jumpT >= 43) d.phase = 'return';
+        } else if (d.phase === 'return') {
+            R.px -= 4.5;
+            if (R.px <= 170) { R.px = 170; R.dash = null; }
+        }
+    }
     for (const p of R.particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.life -= 1; }
     R.particles = R.particles.filter(p => p.life > 0);
     if (R.jumpT >= 0) { R.jumpT += 1; if (R.jumpT > 44) R.jumpT = -1; }
@@ -140,13 +165,16 @@ function hitObstacle(o, wasWrong) {
 
 function clearObstacle(o) {
     o.answered = true;
+    o.clearedByDash = true;
     R.streak += 1;
     R.cleared += 1;
     R.best = Math.max(R.best, R.streak);
     R.typed = '';
     renderNumpad();
     playSound('correct');
-    R.jumpT = 0;
+    // räven skyndar sig fram mot hindret och hoppar över det!
+    R.dash = { phase: 'run', o };
+    o.dashTarget = true;
     R.feedback = { text: ['Kanon!', 'Snyggt!', 'Flygande!', 'Klockrent!', 'Blixtsnabbt!'][Math.floor(Math.random() * 5)], life: 50, color: '#059669' };
     R.inLevel += 1;
     if (R.inLevel >= R.need) {
@@ -162,8 +190,7 @@ function clearObstacle(o) {
         burst(R.w / 2 - 120, 160, '#4ade80', 20);
         burst(R.w / 2 + 120, 160, '#f472b6', 20);
     }
-    burst(o.x + 40, 310, '#fbbf24', 18);
-    o.gone = true;
+
 }
 
 function burst(x, y, color, n) {
@@ -392,7 +419,7 @@ function drawObstacle(o) {
 
 function drawPlayer() {
     const { ctx } = R;
-    const px = 170;
+    const px = R.px;
     const baseY = 372;
     let y = baseY, squashX = 1, squashY = 1, rot = 0;
     if (R.jumpT >= 0) {
