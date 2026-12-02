@@ -613,7 +613,82 @@ export function checkFracTyped() {
 
 // "Visa mig": pizzan delas upp och bitarna fylls i – täljare/nämnare
 // blir konkreta. Spelas i den delade demo-overlaysn (js/demo.js).
+// 📈 Procentuell förändring: baren är helheten, procentbiten växer på
+// eller försvinner — och fällan att svara med bara förändringen avfärdas.
+function buildFracChangeDemo() {
+    const seg = (label, color, delay, w) =>
+        `<div class="demo-pop flex items-center justify-center font-extrabold text-white text-xs sm:text-sm rounded-xl h-14" style="background:${color};width:${w}%;animation-delay:${delay}s">${label}</div>`;
+    const popEq = (txt, delay) => `<div class="demo-pop font-display font-extrabold text-xl sm:text-2xl text-pink-800 mt-2" style="animation-delay:${delay}s">${txt}</div>`;
+    const wholeBar = `
+        <div class="w-full max-w-md mx-auto">
+            <div class="demo-pop flex h-14 rounded-xl overflow-hidden border-2 border-amber-400" style="animation-delay:0.2s">
+                <div class="bg-amber-400 flex items-center justify-center font-extrabold text-amber-950 text-sm w-full">400 kr — hela priset</div>
+            </div>
+        </div>`;
+    const splitBar = `
+        <div class="w-full max-w-md mx-auto">
+            <div class="flex gap-1">
+                ${seg('100', '#fbbf24', 0.2, 25)}${seg('100', '#fbbf24', 0.6, 25)}${seg('100', '#fbbf24', 1.0, 25)}${seg('100', '#f59e0b', 1.4, 25)}
+            </div>
+            <div class="demo-pop text-xs font-extrabold text-pink-900 mt-1.5" style="animation-delay:1.8s">25 % = en fjärdedel — varje bit är 400 ÷ 4 = 100 kr!</div>
+        </div>`;
+    const reaBar = `
+        <div class="w-full max-w-md mx-auto">
+            <div class="flex gap-1 items-end">
+                ${seg('100', '#fbbf24', 0.1, 25)}${seg('100', '#fbbf24', 0.1, 25)}${seg('100', '#fbbf24', 0.1, 25)}
+                <div class="demo-fly-down flex items-center justify-center font-extrabold text-white text-xs rounded-xl h-14 opacity-70" style="background:#f43f5e;width:25%;animation-delay:0.9s;transform:translateY(14px) rotate(6deg)">−100</div>
+            </div>
+            ${popEq('400 − 100 = <strong>300 kr</strong> — det är reapriset!', 1.6)}
+        </div>`;
+    const incBar = `
+        <div class="w-full max-w-md mx-auto">
+            <div class="flex gap-1">
+                <div class="demo-pop flex items-center justify-center font-extrabold text-white text-xs sm:text-sm rounded-xl h-14" style="background:#fbbf24;width:82%;animation-delay:0.2s;color:#78350f">20 000 kr</div>
+                <div class="demo-pop flex items-center justify-center font-extrabold text-white text-xs rounded-xl h-14" style="background:#10b981;width:18%;animation-delay:1.0s">+2 000</div>
+            </div>
+            <div class="demo-pop text-xs font-extrabold text-emerald-900 mt-1.5" style="animation-delay:1.5s">10 % av 20 000 = 2 000 — den gröna biten växer PÅ lönen!</div>
+            ${popEq('20 000 + 2 000 = <strong>22 000 kr</strong>', 2.0)}
+        </div>`;
+    return { steps: [
+        { text: `<p>Tänk på priset som en <strong>hel bar</strong>! Procentuell förändring betyder att en bit av baren antingen <strong>försvinner</strong> (rea!) eller <strong>växer på</strong> (löneökning!).</p>`,
+          html: wholeBar },
+        { text: `<p>Först måste vi hitta <strong>procentbiten</strong>. 25 % är en fjärdedel — så baren delas i <strong>4 lika bitar</strong>. Varje bit är 400 ÷ 4 = <strong>100 kr</strong>!</p>`,
+          html: splitBar },
+        { text: `<p>Vid <strong>rea</strong> försvinner procentbiten! Titta hur 100-kronorsbiten åker av — det som blir kvar är det nya priset:</p>`,
+          html: reaBar },
+        { text: `<p>Vid <strong>ökning</strong> är det tvärtom — procentbiten <strong>växer på</strong> baren! Lön 20 000 kr med 10 % ökning:</p>`,
+          html: incBar },
+        { text: `<p>Se upp för klassikern! Många svarar med <strong>bara förändringen</strong> — men frågan är det <strong>nya</strong> värdet. Rabatten är 100 kr, men priset är 300!</p>`,
+          warn: true,
+          html: `
+            <div class="flex flex-col items-center gap-3 my-2">
+              <div class="flex items-center gap-2">
+                <div class="demo-pop px-4 py-2 rounded-xl text-sm font-extrabold text-white line-through opacity-60" style="background:#94a3b8;animation-delay:0.2s">Svara bara förändringen</div>
+                <div class="demo-pop text-2xl" style="animation-delay:0.6s">❌</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="demo-pop px-4 py-2 rounded-xl text-sm font-extrabold text-white" style="background:#16a34a;animation-delay:0.9s">Förändra utgångsvärdet!</div>
+                <div class="demo-pop text-2xl" style="animation-delay:1.2s">✅</div>
+              </div>
+            </div>` },
+        { text: `<p><strong>Din tur!</strong> Lina tjänar 100 kr i timmen. Hon får 10 % löneökning. Vad blir hennes nya timlön?</p>`,
+          html: `<div class="flex justify-center items-center gap-3 flex-wrap my-2">
+              <div class="font-display font-extrabold text-xl text-white bg-amber-500 rounded-2xl px-4 py-2.5 shadow">100 kr</div>
+              <div class="demo-pop font-extrabold text-emerald-600 text-lg" style="animation-delay:0.4s">+10 %</div>
+              <div class="text-2xl text-pink-400 font-extrabold">➔</div>
+              <div class="font-display font-extrabold text-xl text-pink-700 bg-pink-100 border-2 border-dashed border-pink-400 rounded-2xl px-4 py-2.5">? kr</div>
+          </div>`,
+          guess: { options: [
+              { label: '10 kr', ok: false },
+              { label: '110 kr', ok: true },
+              { label: '90 kr', ok: false },
+          ] },
+          doneText: `110 kr! 10 % av 100 = 10 kr i ökning — men den ska LÄGGAS TILL: 100 + 10 = 110. (10 kr var bara höjningen — fällan!) 🎉` },
+    ] };
+}
+
 export function buildFracDemoSteps() {
+    if (state.fracSubMode === 'change') return buildFracChangeDemo();
     const den = 4, num = 3;
     const sel = (n) => Array.from({ length: n }, (_, i) => i);
     const pizza = (selArr, anim) => `<div class="flex justify-center">${renderPizzaSVG(den, selArr, false, '', 195, anim)}</div>`;

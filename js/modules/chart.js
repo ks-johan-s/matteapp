@@ -455,6 +455,62 @@ function genPropChart() {
     mountChart(badge, qText, answer, hints, visual, { choices: trapArr, trapFeedback, kind: 'prop' });
 }
 
+// 📐 Proportionalitet: sambandet är en rak linje genom origo, och
+// enhetsmetoden är nyckeln — med plus-fällan som varningssteg.
+function buildPropDemo() {
+    const row = (x, y, delay) => `
+        <div class="demo-pop flex items-center justify-center gap-3" style="animation-delay:${delay}s">
+            <span class="px-3 py-1.5 rounded-xl bg-purple-100 border border-purple-300 font-extrabold text-purple-900 text-sm w-24 text-center">${x}</span>
+            <span class="text-purple-400 font-extrabold">➔</span>
+            <span class="px-3 py-1.5 rounded-xl bg-purple-600 text-white font-extrabold text-sm w-24 text-center">${y}</span>
+        </div>`;
+    const table = (rows) => `<div class="flex flex-col gap-1.5 items-center my-2">${rows}</div>`;
+    const popEq = (txt, delay) => `<div class="demo-pop font-display font-extrabold text-xl sm:text-2xl text-purple-800 mt-2" style="animation-delay:${delay}s">${txt}</div>`;
+    const graph = propGraphSVG({ u: 40, xmax: 5, n1: 1, c1: 40, showPointValues: true, xLabel: 'kg', yLabel: 'kr' });
+    return { steps: [
+        { text: `<p>1 kg godis kostar 40 kr. Vad kostar 2 kg? 3 kg? Priset växer <strong>i samma takt</strong> som antalet — det kallas <strong>proportionalitet</strong>. I en graf blir det en <strong>rak linje genom noll</strong>!</p>`,
+          html: `<div class="flex justify-center">${graph}</div>` },
+        { text: `<p>Se hur det växer — varje kg lägger till <strong>lika mycket</strong> (40 kr). Det är därför linjen är rak:</p>`,
+          html: table(
+              row('1 kg', '40 kr', 0.2) +
+              row('2 kg', '80 kr', 0.8) +
+              row('3 kg', '120 kr', 1.4) +
+              row('4 kg', '160 kr', 2.0)) +
+              popEq('+40 varje gång — alltid samma steg!', 2.6) },
+        { text: `<p>Men ofta berättar man inte vad EN kostar! <strong>4 äpplen kostar 16 kr</strong> — vad kostar 9 äpplen? Knepet: <strong>räkna ut EN först!</strong></p>`,
+          html: `<div class="flex flex-col items-center gap-2 my-2">
+              <div class="demo-pop flex gap-2 text-2xl" style="animation-delay:0.3s">🍎🍎🍎🍎 <span class="font-extrabold text-purple-800 text-lg self-center">= 16 kr</span></div>
+              ${popEq('16 ÷ 4 = <strong>4 kr per äpple</strong>!', 1.0)}
+          </div>` },
+        { text: `<p>Nu är resten lätt: 9 äpplen är <strong>9 gånger</strong> styckpriset:</p>`,
+          html: `<div class="flex flex-col items-center gap-1 my-2">
+              ${popEq('9 × 4 = <strong>36 kr</strong>!', 0.4)}
+              <div class="demo-pop text-xs font-extrabold text-purple-900 mt-1" style="animation-delay:1.0s">Kolla i grafen nästa gång — linjen vid 9 ligger exakt på 36!</div>
+          </div>` },
+        { text: `<p>Se upp för plus-fällan! "5 fler äpplen" betyder INTE "5 kr till" — varje äpple kostar ju <strong>4 kr</strong>, så 5 extra kostar 5 × 4 = 20 kr extra!</p>`,
+          warn: true,
+          html: `
+            <div class="flex flex-col items-center gap-3 my-2">
+              <div class="flex items-center gap-2">
+                <div class="demo-pop px-4 py-2 rounded-xl text-sm font-extrabold text-white line-through opacity-60" style="background:#94a3b8;animation-delay:0.2s">16 + 5 = 21 kr?</div>
+                <div class="demo-pop text-2xl" style="animation-delay:0.6s">❌</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="demo-pop px-4 py-2 rounded-xl text-sm font-extrabold text-white" style="background:#16a34a;animation-delay:0.9s">16 + 20 = 36 kr!</div>
+                <div class="demo-pop text-2xl" style="animation-delay:1.2s">✅</div>
+              </div>
+            </div>` },
+        { text: `<p><strong>Din tur!</strong> I 3 påsar finns 24 kulor. Hur många kulor finns i 5 påsar?</p>`,
+          html: table(row('3 påsar', '24 kulor', 0.2) + row('5 påsar', '?', 0.8)),
+          guess: { options: [
+              { label: '26 kulor', ok: false },
+              { label: '40 kulor', ok: true },
+              { label: '30 kulor', ok: false },
+          ] },
+          doneText: `40 kulor! En påse är 24 ÷ 3 = 8 kulor — och 5 × 8 = 40. (26 var plus-fällan: 24 + 2!) 🎉` },
+    ] };
+}
+
 export function checkChartChoice(val) {
     if (!document.getElementById('chart-next-wrap').classList.contains('hidden')) return;
     const { answer } = state.currentChart;
@@ -482,6 +538,7 @@ export function checkChartTyped() {
 export function buildChartDemoSteps() {
     if (state.chartSubMode === 'pie') return buildPieDemo();
     if (state.chartSubMode === 'line') return buildLineDemo();
+    if (state.chartSubMode === 'prop') return buildPropDemo();
     const items = [{ label: '🍎', val: 6 }, { label: '🍌', val: 9 }, { label: '🍇', val: 4 }, { label: '🍓', val: 7 }];
     const chart = (hi = [], bracket = false) => `<div class="flex justify-center">${renderBarChartSVG('Favoritfrukt i klassen', items, hi, bracket)}</div>`;
     return { steps: [

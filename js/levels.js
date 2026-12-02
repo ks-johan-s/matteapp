@@ -142,7 +142,7 @@ export const LEVEL_MODULES = {
             { icon: '👯', label: 'Bråktvillingar', apply: () => { setFracSubMode('twins'); return 'frac'; } },
             { icon: '💯', label: 'Procent (%)', apply: () => { setFracSubMode('percent'); return 'frac'; } },
             { icon: '💰', label: 'Procent av', apply: () => { setFracSubMode('percentof'); return 'frac'; } },
-            { icon: '📈', label: 'Förändring (%)', apply: () => { setFracSubMode('change'); return 'frac'; } },
+            { icon: '📈', label: 'Förändring (%)', demo: true, apply: () => { setFracSubMode('change'); return 'frac'; } },
             { icon: '🎲', label: 'Blandat', apply: () => { setFracSubMode('mix'); return 'frac'; } },
         ],
     },
@@ -239,7 +239,7 @@ export const LEVEL_MODULES = {
             { icon: '⚖️', label: 'Jämför & Totalt', desc: 'Skillnader och summor', apply: () => { setChartSubMode('diff'); return 'chart'; } },
             { icon: '🥧', label: 'Cirkeldiagram', desc: 'Andelar av en helhet', demo: true, apply: () => { setChartSubMode('pie'); return 'chart'; } },
             { icon: '📈', label: 'Linjediagram', desc: 'Temperatur över en vecka', demo: true, apply: () => { setChartSubMode('line'); return 'chart'; } },
-            { icon: '📐', label: 'Proportionalitet', desc: 'Samband och grafer', apply: () => { setChartSubMode('prop'); return 'chart'; } },
+            { icon: '📐', label: 'Proportionalitet', desc: 'Samband och grafer', demo: true, apply: () => { setChartSubMode('prop'); return 'chart'; } },
         ],
         explore: [
             { icon: '🎲', label: 'Blandat', apply: () => { setChartSubMode('mix'); return 'chart'; } },
@@ -330,7 +330,7 @@ export function renderModulePicker(key) {
     const wrap = document.getElementById('levelpicker-explore-wrap');
     wrap.classList.toggle('hidden', !mod.explore.length);
     document.getElementById('levelpicker-explore').innerHTML = mod.explore.map((s, i) =>
-        `<button onclick="chooseModuleStep('explore', ${i})" class="level-explore-chip">${s.icon} ${s.label}${stepStarsHtml(`${key}:explore:${i}`)}</button>`).join('');
+        `<span class="level-explore-wrap"><button onclick="chooseModuleStep('explore', ${i})" class="level-explore-chip">${s.icon} ${s.label}${stepStarsHtml(`${key}:explore:${i}`)}</button>${s.demo ? `<button onclick="demoModuleStep('explore', ${i})" class="level-explore-demo" title="Se ett genomarbetat exempel steg för steg">▶</button>` : ''}</span>`).join('');
 }
 
 export function chooseModuleStep(group, idx) {

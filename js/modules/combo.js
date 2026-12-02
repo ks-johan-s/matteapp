@@ -410,5 +410,52 @@ export function buildComboDemoSteps() {
               { label: '6 äpplen', ok: false },
           ] },
           doneText: `${divStackHTML(12, 3)} = 4 per hög, 2 högar ➔ <strong>8 äpplen</strong>! 🎉` },
+        { text: `<p>Men ibland är frågan <strong>baklänges</strong>! "8 äpplen är ¼ av alla i lådan – hur många finns det <strong>totalt</strong>?" Nu känner vi bara <strong>en</strong> hög…</p>`,
+          html: `<div class="flex flex-wrap justify-center gap-3 my-2">
+              <div class="px-3 py-2 rounded-2xl border-2 bg-indigo-100 border-indigo-400">
+                  <div class="text-base sm:text-lg font-display font-bold text-slate-900">🍎🍎🍎🍎🍎🍎🍎🍎</div>
+                  <div class="text-[11px] font-extrabold text-indigo-900">Hög 1 – 8 st, denna vet vi!</div>
+              </div>
+              ${[2, 3, 4].map(p => `
+              <div class="px-3 py-2 rounded-2xl border-2 border-dashed bg-slate-50 border-slate-300">
+                  <div class="text-base sm:text-lg font-display font-bold text-slate-300">❓</div>
+                  <div class="text-[11px] font-extrabold text-slate-400">Hög ${p} – okänd!</div>
+              </div>`).join('')}
+          </div>` },
+        { text: `<p>Nyckeln: <strong>alla högar är lika stora!</strong> Den öppna högen avslöjar storleken – titta när de mystiska högarna avslöjas:</p>`,
+          html: `<div class="flex flex-wrap justify-center gap-3 my-2">
+              <div class="px-3 py-2 rounded-2xl border-2 bg-indigo-100 border-indigo-400">
+                  <div class="text-base sm:text-lg font-display font-bold text-slate-900">8 st</div>
+                  <div class="text-[11px] font-extrabold text-indigo-900">Hög 1</div>
+              </div>
+              ${[2, 3, 4].map((p, i) => `
+              <div class="relative px-3 py-2 rounded-2xl border-2 border-dashed bg-slate-50 border-slate-300 overflow-hidden">
+                  <div class="text-base sm:text-lg font-display font-bold text-slate-300">❓</div>
+                  <div class="text-[11px] font-extrabold text-slate-400">Hög ${p}</div>
+                  <div class="demo-pop absolute inset-0 bg-indigo-100 flex flex-col items-center justify-center rounded-2xl" style="animation-delay:${0.6 + i * 0.6}s">
+                      <div class="text-base sm:text-lg font-display font-bold text-slate-900">8 st!</div>
+                      <div class="text-[11px] font-extrabold text-indigo-900">Hög ${p}</div>
+                  </div>
+              </div>`).join('')}
+          </div>
+          <div class="demo-pop font-display font-extrabold text-xl sm:text-2xl text-indigo-800 mt-2" style="animation-delay:2.6s">4 högar × 8 = <strong>32 äpplen totalt</strong>!</div>` },
+        { text: `<p><strong>Din tur – baklänges!</strong> 6 bollar är ⅓ av alla bollar i säcken. Hur många bollar finns det totalt?</p>`,
+          html: `<div class="flex flex-wrap justify-center gap-3 my-2">
+              <div class="px-3 py-2 rounded-2xl border-2 bg-indigo-100 border-indigo-400">
+                  <div class="text-base sm:text-lg font-display font-bold text-slate-900">⚽⚽⚽⚽⚽⚽</div>
+                  <div class="text-[11px] font-extrabold text-indigo-900">Hög 1 – 6 st</div>
+              </div>
+              ${[2, 3].map(p => `
+              <div class="px-3 py-2 rounded-2xl border-2 border-dashed bg-slate-50 border-slate-300">
+                  <div class="text-base sm:text-lg font-display font-bold text-slate-300">❓</div>
+                  <div class="text-[11px] font-extrabold text-slate-400">Hög ${p}</div>
+              </div>`).join('')}
+          </div>`,
+          guess: { options: [
+              { label: '9 bollar', ok: false },
+              { label: '18 bollar', ok: true },
+              { label: '6 bollar', ok: false },
+          ] },
+          doneText: `18 bollar! En hög är 6 st och det finns 3 högar: 3 × 6 = 18. (9 var plus-fällan — man lägger inte till nämnaren!) 🎉` },
     ] };
 }
