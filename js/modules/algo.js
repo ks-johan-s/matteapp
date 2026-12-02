@@ -1102,6 +1102,7 @@ export function checkAlgoAnswer() {
             addReward(2);
             showFeedback('algo-feedback', true, `🎉 Snyggt uppställt och helt rätt! Svaret är ${answer}!`);
             document.getElementById('algo-next-wrap').classList.remove('hidden');
+            document.getElementById('algo-check-btn')?.classList.add('hidden');
         } else {
             resetStreak();
             // Markera varje svarsruta: grön om siffran stämmer, röd + skak om fel.
@@ -1166,6 +1167,7 @@ export function checkAlgoAnswer() {
             addReward(2);
             showFeedback('algo-feedback', true, `🌟 Grymt jobbat på eget rutpapper! ${answer} är helt rätt!`);
             document.getElementById('algo-next-wrap').classList.remove('hidden');
+            document.getElementById('algo-check-btn')?.classList.add('hidden');
         } else {
             resetStreak();
             const ahaTip = diagnoseAlgoMistake(foundRowVal, a, b, op, answer);
