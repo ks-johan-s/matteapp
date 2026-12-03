@@ -1,7 +1,7 @@
 // Service worker – gör appen installerbar och användbar offline.
 // Samma origin: nät först (färska filer), cache som reserv (offline).
 // Externa CDN (Tailwind, Google Fonts): visa cache direkt, uppdatera i bakgrunden.
-const CACHE = 'matteaventyr-v102';
+const CACHE = 'matteaventyr-v103';
 const SHELL = [
     './',
     './index.html',
@@ -72,6 +72,29 @@ self.addEventListener('fetch', (e) => {
     const url = new URL(e.request.url);
 
     if (url.origin === location.origin) {
+        // Navigeringsdokumentet: svara från cache direkt och uppdatera i bakgrunden.
+        // Nätverksförst här är livsfarligt: github.io-adressen redirectar (301)
+        // till custom-domänen, och en redirect in i SW-scopen kan hänga hela
+        // navigeringen i Chromium. Med cache-först finns inget nätverk kvar i
+        // den kritiska vägen — och eftersom CACHE bumpas vid varje deploy
+        // blir första besöket efter uppdatering ändå färskt.
+        if (e.request.mode === 'navigate') {
+            e.respondWith(
+                caches.match('./index.html').then((hit) => {
+                    const fetched = fetch(e.request)
+                        .then((res) => {
+                            if (res && res.ok) {
+                                const copy = res.clone();
+                                caches.open(CACHE).then((c) => c.put('./index.html', copy));
+                            }
+                            return res;
+                        })
+                        .catch(() => hit);
+                    return hit || fetched;
+                })
+            );
+            return;
+        }
         e.respondWith(
             fetch(e.request)
                 .then((res) => {
@@ -81,11 +104,7 @@ self.addEventListener('fetch', (e) => {
                     }
                     return res;
                 })
-                .catch(() =>
-                    caches.match(e.request).then(
-                        (hit) => hit || (e.request.mode === 'navigate' ? caches.match('./index.html') : Promise.reject(e))
-                    )
-                )
+                .catch(() => caches.match(e.request))
         );
     } else {
         e.respondWith(
