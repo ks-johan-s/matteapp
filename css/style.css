@@ -1463,10 +1463,12 @@ body.battle-active #scratchpad-toggle-btn {
     opacity: 0;
     pointer-events: none;
 }
-/* ur vägen när hjälptabellens drawer åker in */
+/* ur vägen när hjälptabellens drawer åker in — göm helt, annars
+   spökar Olle (z-index 60) ovanpå drawern (z-50) */
 #olle-guide.olle-shifted {
     transform: translateY(60px);
-    opacity: 0.35;
+    opacity: 0;
+    pointer-events: none;
 }
 #olle-body {
     width: 100%;
