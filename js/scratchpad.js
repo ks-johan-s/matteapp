@@ -11,7 +11,9 @@ export function toggleScratchpad() {
     const sec = document.getElementById('docked-scratchpad');
     const btn = document.getElementById('scratchpad-toggle-btn');
     if (!sec) return;
-    sec.classList.toggle('hidden', !state.scratchpadOpen);
+    // drawer från vänster — ingen backdrop, man ska kunna svara på frågan
+    // med blocket framme. Ingen scrollIntoView behövs heller: inget flyttar sig.
+    sec.classList.toggle('-translate-x-full', !state.scratchpadOpen);
     if (btn) {
         btn.classList.toggle('ring-2', state.scratchpadOpen);
         btn.classList.toggle('ring-sky-500', state.scratchpadOpen);
@@ -19,7 +21,6 @@ export function toggleScratchpad() {
     if (state.scratchpadOpen) {
         if (!document.getElementById('scratchpad-grid-container').innerHTML) buildScratchpadGrid();
         if (state.scratchpadTab === 'draw') resizeScratchpadCanvas();
-        sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 }
 
@@ -36,7 +37,7 @@ export function setScratchpadTab(tab) {
 export function buildScratchpadGrid() {
     const container = document.getElementById('scratchpad-grid-container');
     if (!container) return;
-    const rows = 5, cols = 10;
+    const rows = 12, cols = 10; // drawern är hög — plats för flera uppställningar
     let html = `<div class="math-grid-paper" style="grid-template-columns: repeat(${cols}, 44px);">`;
     for (let r = 0; r < rows; r++) {
         const hasLine = !!state.scratchpadLineRows[r];

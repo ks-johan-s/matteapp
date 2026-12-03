@@ -195,7 +195,7 @@ function restoreSavedState() {
         if (state.scratchpadOpen) {
             const sec = document.getElementById('docked-scratchpad');
             const btn = document.getElementById('scratchpad-toggle-btn');
-            if (sec) sec.classList.remove('hidden');
+            if (sec) sec.classList.remove('-translate-x-full');
             if (btn) btn.classList.add('ring-2', 'ring-sky-500');
         }
     } catch (err) {

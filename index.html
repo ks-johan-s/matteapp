@@ -2186,27 +2186,54 @@
             </div>
         </section>
 
-        <!-- =========================================================
-             DOCKAT KLADDBLOCK (UNDER UPPGIFTEN – TÄCKER ALDRIG TEXTEN)
-        ========================================================== -->
-        <section id="docked-scratchpad" class="hidden mt-6 bg-white rounded-3xl p-4 sm:p-5 border-3 border-sky-400 shadow-lg">
-            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b-2 border-sky-100">
+    </main>
+
+    <!-- =========================================================
+         SIDOPANEL: MULTIPLIKATIONSTABELLEN (1–10)
+    ========================================================== -->
+    <div id="table-drawer-backdrop" onclick="toggleTableDrawer()" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40"></div>
+    <aside id="table-drawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl border-l-4 border-amber-400 z-50 transform translate-x-full transition-transform duration-200 flex flex-col">
+        <div class="p-4 bg-amber-50 border-b-2 border-amber-200 flex items-center justify-between">
+            <div>
+                <h3 class="font-display font-bold text-xl text-amber-950">📊 Hjälptabellen (1–10)</h3>
+                <p class="text-xs font-extrabold text-amber-800">Tryck på en ruta för att följa rad och kolumn!</p>
+            </div>
+            <button onclick="toggleTableDrawer()" class="w-9 h-9 rounded-xl bg-white border border-amber-300 font-bold text-slate-700 hover:bg-amber-100">✕</button>
+        </div>
+        <div class="p-3 sm:p-4 overflow-auto flex-1 flex flex-col items-center justify-center">
+            <div id="mult-helper-grid" class="w-full" onmouseleave="clearMultHighlight()"></div>
+            <div id="mult-helper-readout" class="mt-3 px-4 py-2 rounded-2xl bg-amber-100 border border-amber-300 font-display font-bold text-base text-amber-950">
+                Peka på valfri ruta i tabellen!
+            </div>
+        </div>
+    </aside>
+
+
+    <!-- =========================================================
+         KLADDBLOCKET: DRAWER FRÅN VÄNSTER (som gångertabellen, fast andra
+         sidan — då kan båda vara öppna samtidigt). Avsiktligt UTAN backdrop:
+         man ska kunna skriva i blocket samtidigt som man svarar på frågan.
+    ========================================================== -->
+    <aside id="docked-scratchpad" class="fixed top-0 left-0 h-full w-full max-w-lg bg-white shadow-2xl border-r-4 border-sky-400 z-50 transform -translate-x-full transition-transform duration-200 flex flex-col">
+        <div class="p-4 bg-sky-50 border-b-2 border-sky-200">
+            <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
                     <span class="text-xl">✍️</span>
                     <div>
-                        <h3 class="font-display font-bold text-base sm:text-lg text-slate-900 leading-none">Kladdblocket</h3>
-                        <span class="text-[11px] font-extrabold text-sky-700">Ligger tryggt under uppgiften så du ser hela frågan!</span>
+                        <h3 class="font-display font-bold text-lg text-slate-900 leading-none">Kladdblocket</h3>
+                        <span class="text-[11px] font-extrabold text-sky-700">Rita och räkna — frågan syns bredvid!</span>
                     </div>
                 </div>
-
-                <div class="flex flex-wrap items-center gap-1.5">
-                    <button id="sp-tab-grid" onclick="setScratchpadTab('grid')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-sky-600 text-white">🔢 Rutpapper</button>
-                    <button id="sp-tab-draw" onclick="setScratchpadTab('draw')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700">🖊️ Rita / Skissa</button>
-                    <button onclick="clearScratchpad()" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">🧹 Rensa</button>
-                    <button onclick="toggleScratchpad()" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300">✕ Stäng</button>
-                </div>
+                <button onclick="toggleScratchpad()" class="w-9 h-9 rounded-xl bg-white border border-sky-300 font-bold text-slate-700 hover:bg-sky-100">✕</button>
             </div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-3">
+                <button id="sp-tab-grid" onclick="setScratchpadTab('grid')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-sky-600 text-white">🔢 Rutpapper</button>
+                <button id="sp-tab-draw" onclick="setScratchpadTab('draw')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700">🖊️ Rita / Skissa</button>
+                <button onclick="clearScratchpad()" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">🧹 Rensa</button>
+            </div>
+        </div>
 
+        <div class="p-3 sm:p-4 overflow-auto flex-1">
             <div id="sp-grid-panel" class="text-center">
                 <div class="flex flex-wrap items-center justify-center gap-1.5 mb-3">
                     <button onclick="insertScratchpadSymbol('+')" class="w-9 h-9 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-300 font-display font-bold text-lg text-sky-900">+</button>
@@ -2226,29 +2253,9 @@
                     <button id="sp-pen-rose" onclick="setScratchpadPen('#e11d48', 4)" class="px-3 py-1 rounded-xl bg-rose-100 text-rose-900 text-xs font-extrabold">🔴 Röd penna</button>
                     <button id="sp-pen-eraser" onclick="setScratchpadPen('#ffffff', 18)" class="px-3 py-1 rounded-xl bg-slate-100 text-slate-800 text-xs font-extrabold">🧼 Suddgummi</button>
                 </div>
-                <div class="w-full max-w-2xl mx-auto h-52 bg-white border-2 border-sky-300 rounded-2xl overflow-hidden touch-none">
+                <div class="w-full h-80 bg-white border-2 border-sky-300 rounded-2xl overflow-hidden touch-none">
                     <canvas id="scratchpad-canvas" class="w-full h-full block cursor-crosshair"></canvas>
                 </div>
-            </div>
-        </section>
-    </main>
-
-    <!-- =========================================================
-         SIDOPANEL: MULTIPLIKATIONSTABELLEN (1–10)
-    ========================================================== -->
-    <div id="table-drawer-backdrop" onclick="toggleTableDrawer()" class="hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40"></div>
-    <aside id="table-drawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl border-l-4 border-amber-400 z-50 transform translate-x-full transition-transform duration-200 flex flex-col">
-        <div class="p-4 bg-amber-50 border-b-2 border-amber-200 flex items-center justify-between">
-            <div>
-                <h3 class="font-display font-bold text-xl text-amber-950">📊 Hjälptabellen (1–10)</h3>
-                <p class="text-xs font-extrabold text-amber-800">Tryck på en ruta för att följa rad och kolumn!</p>
-            </div>
-            <button onclick="toggleTableDrawer()" class="w-9 h-9 rounded-xl bg-white border border-amber-300 font-bold text-slate-700 hover:bg-amber-100">✕</button>
-        </div>
-        <div class="p-3 sm:p-4 overflow-auto flex-1 flex flex-col items-center justify-center">
-            <div id="mult-helper-grid" class="w-full" onmouseleave="clearMultHighlight()"></div>
-            <div id="mult-helper-readout" class="mt-3 px-4 py-2 rounded-2xl bg-amber-100 border border-amber-300 font-display font-bold text-base text-amber-950">
-                Peka på valfri ruta i tabellen!
             </div>
         </div>
     </aside>
