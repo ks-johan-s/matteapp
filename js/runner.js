@@ -12,6 +12,50 @@ const MODES = {
     mult: { icon: '✖️', label: 'Multiplikation' },
     mix: { icon: '🎲', label: 'Blandat' }
 };
+const RUNNER_HS_KEY = 'runnerHighscores-v1';
+const RUNNER_PIXELS_PER_METER = 20;
+
+function runnerMeters(dist) {
+    return Math.max(0, Math.floor(dist / RUNNER_PIXELS_PER_METER));
+}
+
+function normalizeRunnerRecord(value) {
+    if (!value || typeof value !== 'object') return null;
+    const rec = {
+        meters: Math.max(0, Math.floor(Number(value.meters) || 0)),
+        level: Math.max(1, Math.floor(Number(value.level) || 1)),
+        cleared: Math.max(0, Math.floor(Number(value.cleared) || 0)),
+        streak: Math.max(0, Math.floor(Number(value.streak) || 0)),
+        difficulty: typeof value.difficulty === 'string' ? value.difficulty : '',
+        date: typeof value.date === 'string' ? value.date : ''
+    };
+    return rec.meters > 0 ? rec : null;
+}
+
+function loadRunnerHighscores() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(RUNNER_HS_KEY) || '{}');
+        const out = {};
+        for (const mode of Object.keys(MODES)) {
+            const rec = normalizeRunnerRecord(parsed?.[mode]);
+            if (rec) out[mode] = rec;
+        }
+        return out;
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveRunnerHighscore(mode, result) {
+    const scores = loadRunnerHighscores();
+    const previous = scores[mode] || null;
+    const isRecord = result.meters > 0 && (!previous || result.meters > previous.meters || (result.meters === previous.meters && result.level > previous.level));
+    if (isRecord) {
+        scores[mode] = result;
+        try { localStorage.setItem(RUNNER_HS_KEY, JSON.stringify(scores)); } catch (e) {}
+    }
+    return { previous, isRecord, record: isRecord ? result : previous };
+}
 
 function genQuestion(mode, levelNum = 1, adapt = 1, difficulty = null, rand = Math.random) {
     const lvl = difficulty || state.difficulty || 'easy';
@@ -63,8 +107,23 @@ function showRunnerMenu() {
     document.getElementById('runner-modes').innerHTML = Object.entries(MODES).map(([k, m]) =>
         `<button onclick="runnerGo('${k}')" class="runner-mode-btn">${m.icon}<span>${m.label}</span></button>`).join('') +
         `<button onclick="openRunnerLiveLobby()" class="runner-mode-btn runner-mode-live">⚡<span>Live-race</span></button>`;
-    const best = Number(localStorage.getItem('runnerBest') || 0);
-    document.getElementById('runner-best').textContent = best > 0 ? `🏆 Ditt rekord: ${best} hinder i rad!` : '';
+    const scores = loadRunnerHighscores();
+    const rows = Object.entries(MODES).map(([key, m]) => {
+        const rec = scores[key];
+        return `<div class="flex items-center justify-between gap-2 bg-slate-950/20 rounded-xl px-2.5 py-2">
+            <span class="text-sky-100 font-bold text-xs">${m.icon} ${m.label}</span>
+            ${rec
+                ? `<span class="text-white font-black text-xs whitespace-nowrap">${rec.meters} m • nivå ${rec.level}</span>`
+                : '<span class="text-sky-300/80 font-bold text-xs">Inget än</span>'}
+        </div>`;
+    }).join('');
+    const legacyBest = Number(localStorage.getItem('runnerBest') || 0);
+    document.getElementById('runner-best').innerHTML = `
+        <div class="mx-auto max-w-xl bg-white/10 border border-white/15 rounded-2xl px-3 py-3 shadow-lg backdrop-blur-sm">
+            <div class="text-white font-black text-sm uppercase tracking-wide mb-2">🏆 Dina rekord</div>
+            <div class="grid sm:grid-cols-2 gap-1.5 text-left">${rows}</div>
+            ${legacyBest > 0 ? `<div class="mt-2 text-amber-200 text-xs font-black">🔥 Bästa streak någonsin: ${legacyBest} hinder i rad</div>` : ''}
+        </div>`;
 }
 
 export function runnerGo(mode, liveSetup = null) {
@@ -268,16 +327,34 @@ function gameOver() {
     R.over = true;
     playSound('fanfare');
     if (R.live) { runnerBattleOut(); return; }
+    const mode = MODES[R.mode] || MODES.add;
+    const result = {
+        meters: runnerMeters(R.dist),
+        level: R.level,
+        cleared: R.cleared,
+        streak: R.best,
+        difficulty: state.difficulty || 'easy',
+        date: new Date().toISOString()
+    };
+    const highscore = saveRunnerHighscore(R.mode, result);
     const prev = Number(localStorage.getItem('runnerBest') || 0);
     if (R.best > prev) localStorage.setItem('runnerBest', String(R.best));
     const stars = Math.min(8, Math.floor(R.cleared / 3) + (R.best >= 5 ? 1 : 0));
     if (stars > 0) addReward(stars);
+    const recordLine = highscore.isRecord
+        ? `<div class="text-amber-300 font-black text-lg mt-2">🏆 ${highscore.previous ? 'Nytt rekord' : 'Ditt första rekord'} i ${mode.label}!${highscore.previous ? ` Förra: ${highscore.previous.meters} m • nivå ${highscore.previous.level}` : ''}</div>`
+        : highscore.record
+            ? `<div class="text-sky-100/90 font-bold mt-2">Rekord i ${mode.label}: ${highscore.record.meters} m • nivå ${highscore.record.level}</div>`
+            : '';
+    const endedRun = R;
     setTimeout(() => {
+        if (R !== endedRun) return;
         document.getElementById('runner-gameover').classList.remove('hidden');
         document.getElementById('runner-go-stats').innerHTML =
-            `<div class="text-sky-200 font-bold mb-1">Du nådde nivå ${R.level}!</div><div class="text-5xl font-black text-white mb-1">${R.cleared}</div>
-             <div class="text-amber-200 font-bold mb-2">hinder klarade!</div>
-             <div class="text-white/90 font-bold">🔥 bästa streak: ${R.best}${R.best > prev && R.best >= 3 ? ' — NYTT REKORD! 🏆' : ''}</div>
+            `<div class="text-sky-200 font-bold mb-1">${mode.icon} ${mode.label} • du nådde nivå ${result.level}!</div><div class="text-5xl font-black text-white mb-1">${result.meters}<span class="text-2xl"> m</span></div>
+             <div class="text-amber-200 font-bold mb-2">meter sprunna • ${result.cleared} hinder klarade!</div>
+             <div class="text-white/90 font-bold">🔥 bästa streak: ${result.streak}${result.streak > prev && result.streak >= 3 ? ' — nytt streakrekord!' : ''}</div>
+             ${recordLine}
              ${stars > 0 ? `<div class="text-amber-300 font-black text-xl mt-2">+${stars} ⭐ till butiken!</div>` : ''}`;
     }, 600);
 }
@@ -1120,6 +1197,12 @@ function draw() {
         : `Nivå ${R.level} (${R.inLevel}/${R.need})  🔥${R.streak}`;
     ctx.strokeText(sText, w - 14, 36);
     ctx.fillText(sText, w - 14, 36);
+    if (!R.live) {
+        ctx.font = '900 15px system-ui';
+        const meterText = `${runnerMeters(R.dist)} m`;
+        ctx.strokeText(meterText, w - 14, 61);
+        ctx.fillText(meterText, w - 14, 61);
+    }
     if (R.live) drawRunnerLiveScoreboard();
     ctx.restore();
 }
