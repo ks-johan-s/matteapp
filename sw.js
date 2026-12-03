@@ -1,7 +1,7 @@
 // Service worker – gör appen installerbar och användbar offline.
 // Samma origin: nät först (färska filer), cache som reserv (offline).
 // Externa CDN (Tailwind, Google Fonts): visa cache direkt, uppdatera i bakgrunden.
-const CACHE = 'matteaventyr-v103';
+const CACHE = 'matteaventyr-v104';
 const SHELL = [
     './',
     './index.html',
@@ -70,6 +70,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
     if (e.request.method !== 'GET') return;
     const url = new URL(e.request.url);
+    // chrome-extension:// och andra interna scheman — aldrig vår affär
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
 
     if (url.origin === location.origin) {
         // Navigeringsdokumentet: svara från cache direkt och uppdatera i bakgrunden.
@@ -85,7 +87,7 @@ self.addEventListener('fetch', (e) => {
                         .then((res) => {
                             if (res && res.ok) {
                                 const copy = res.clone();
-                                caches.open(CACHE).then((c) => c.put('./index.html', copy));
+                                caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
                             }
                             return res;
                         })
@@ -100,20 +102,25 @@ self.addEventListener('fetch', (e) => {
                 .then((res) => {
                     if (res && res.ok) {
                         const copy = res.clone();
-                        caches.open(CACHE).then((c) => c.put(e.request, copy));
+                        caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
                     }
                     return res;
                 })
                 .catch(() => caches.match(e.request))
         );
     } else {
+        // Externt: cacha bara kända CDN:er vi faktiskt använder (typsnitt).
+        // Allt annat — inte minst webbläsartilläggs script — lämnas helt
+        // utanför SW:n. Att försöka cacha dem kastar och kan störa dem.
+        const KNOWN_CDN = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net'];
+        if (!KNOWN_CDN.includes(url.hostname)) return;
         e.respondWith(
             caches.match(e.request).then((hit) => {
                 const fetched = fetch(e.request)
                     .then((res) => {
                         if (res && (res.ok || res.type === 'opaque')) {
                             const copy = res.clone();
-                            caches.open(CACHE).then((c) => c.put(e.request, copy));
+                            caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
                         }
                         return res;
                     })
