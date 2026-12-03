@@ -57,17 +57,30 @@ function saveRunnerHighscore(mode, result) {
     return { previous, isRecord, record: isRecord ? result : previous };
 }
 
+// addition/subtraktion innehåller bara ental (1–9) de första nivåerna —
+// mjukstart oavsett svårighetsgrad, exakt som i övningarna
+const SINGLE_DIGIT_LEVELS = 3;
+
 function genQuestion(mode, levelNum = 1, adapt = 1, difficulty = null, rand = Math.random) {
     const lvl = difficulty || state.difficulty || 'easy';
     const boost = (levelNum - 1) * 0.5; // varje nivå höjer taket
     const sc = adapt; // adaptiv live-svårighet: 0.4 (mycket enklare) – 1.6
     const m = mode === 'mix' ? ['add', 'sub', 'mult'][Math.floor(rand() * 3)] : mode;
     if (m === 'add') {
+        if (levelNum <= SINGLE_DIGIT_LEVELS) {
+            const a = 1 + Math.floor(rand() * 9), b = 1 + Math.floor(rand() * 9);
+            return { text: `${a} + ${b}`, answer: a + b };
+        }
         const max = Math.max(6, Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost) * sc));
         const a = 2 + Math.floor(rand() * max), b = 2 + Math.floor(rand() * max);
         return { text: `${a} + ${b}`, answer: a + b };
     }
     if (m === 'sub') {
+        if (levelNum <= SINGLE_DIGIT_LEVELS) {
+            const a = 2 + Math.floor(rand() * 8); // 2–9
+            const b = 1 + Math.floor(rand() * a); // 1..a — aldrig negativt svar
+            return { text: `${a} − ${b}`, answer: a - b };
+        }
         const max = Math.max(7, Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost) * sc));
         const a = 4 + Math.floor(rand() * max), b = 1 + Math.floor(rand() * a);
         return { text: `${a} − ${b}`, answer: a - b };
