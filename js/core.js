@@ -115,10 +115,49 @@ export const state = {
 ============================================================== */
 const SAVE_KEY = 'matteaventyr-save-v1';
 
+// Håller reda på vad vi senast skrev, så att en flik som inte ändrat något
+// aldrig skriver alls. Annars kan en suspendad zombie-flik (värst på iPad,
+// där Safari håller flikar levande i dagar) skriva tillbaka sin gamla
+// in-memory-kopia över nyare framsteg som tjänats in i en annan flik.
+let lastSavedJson = null;
+
 export function saveState() {
     try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+        const json = JSON.stringify(state);
+        if (json === lastSavedJson) return; // oförändrat — inget att skriva
+        localStorage.setItem(SAVE_KEY, json);
+        lastSavedJson = json;
     } catch (e) {}
+}
+
+// Nycklar som är tillfälliga spel-sessioner snarare än bestående framsteg.
+// De får INTE skrivas över vid omläsning — annars kan ett levande frågeobjekt
+// (som svaret rättas mot) ersättas med en äldre sparad variant mitt i en övning.
+const EPHEMERAL_PREFIX = 'current';
+const EPHEMERAL_KEYS = new Set([
+    'sandboxHours', 'sandboxMinutes', 'sandboxIsPM', 'sandboxTarget',
+    'algoLoans', 'blankStrikeMode', 'lastFocusedCellId', 'scratchpadLineRows',
+    'lockedTableCell', 'twinSelected', 'levelModule', 'levelStepLabel',
+    'levelStepKey', 'resumeStep', 'scratchpadOpen'
+]);
+
+// Läs om state från localStorage när fliken vaknar — då plockar en zombie-flik
+// upp framsteg som gjorts i andra flikar istället för att skriva över dem.
+export function rebaseStateFromStorage() {
+    const saved = loadState();
+    if (!saved) return;
+    for (const [key, value] of Object.entries(saved)) {
+        if (key === 'inputModes' || key === 'hintSteps') continue;
+        if (key.startsWith(EPHEMERAL_PREFIX) || EPHEMERAL_KEYS.has(key)) continue;
+        state[key] = value;
+    }
+    if (saved.inputModes) Object.assign(state.inputModes, saved.inputModes);
+    if (saved.hintSteps) Object.assign(state.hintSteps, saved.hintSteps);
+    const sc = document.getElementById('star-count');
+    if (sc) sc.textContent = state.stars;
+    const stc = document.getElementById('streak-count');
+    if (stc) stc.textContent = state.streak;
+    try { window.updateOwl?.(); window.applyTheme?.(); } catch (e) {}
 }
 
 export function loadState() {
@@ -135,7 +174,10 @@ export function loadState() {
 window.addEventListener('pagehide', saveState);
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') saveState();
+    else if (document.visibilityState === 'visible') rebaseStateFromStorage();
 });
+// bfcache-återställning (iOS Safari) — fliken vaknar utan omladdning
+window.addEventListener('pageshow', (e) => { if (e.persisted) rebaseStateFromStorage(); });
 setInterval(saveState, 4000);
 
 export let audioCtx = null;
