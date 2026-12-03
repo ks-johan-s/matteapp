@@ -210,6 +210,7 @@ export function addReward(points = 1) {
         if (window.renderResumeCard) window.renderResumeCard();
     }
     flyStarsToCounter(Math.min(points, 3));
+    if (typeof window.matteCelebrate === 'function') window.matteCelebrate(points);
     document.getElementById('star-count').textContent = state.stars;
     document.getElementById('streak-count').textContent = state.streak;
     saveState();
