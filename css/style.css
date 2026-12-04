@@ -1547,6 +1547,21 @@ body.battle-active #scratchpad-toggle-btn {
     opacity: 0.6;
 }
 .olle-bubble-speaker:hover { opacity: 1; }
+/* Olle på startsidan — stor och levande i välkomstrutan */
+#home-owl {
+    background: transparent;
+    border: none;
+    padding: 0;
+    filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.22));
+    animation: olleBreathe 3.2s ease-in-out infinite;
+    transition: transform 0.15s ease;
+}
+#home-owl:hover { transform: scale(1.07) rotate(-2deg); }
+#home-owl:active { transform: scale(0.93); }
+#home-owl.home-owl-cheer {
+    animation: olleCelebrate 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 /* göm i battle och fokusläge — fokus är fokus */
 body.battle-active #olle-guide,
 body.focus-mode-active #olle-guide {

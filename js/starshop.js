@@ -67,6 +67,19 @@ export function updateOwl() {
     if (header) header.innerHTML = svg;
     const guide = document.getElementById('olle-body');
     if (guide) guide.innerHTML = svg;
+    const home = document.getElementById('home-owl');
+    if (home) home.innerHTML = svg;
+}
+
+// Liten glädjeflax när man trycker på honom på startsidan
+export function homeOwlTap() {
+    playSound('correct');
+    const el = document.getElementById('home-owl');
+    if (!el) return;
+    el.classList.remove('home-owl-cheer');
+    void el.offsetWidth;
+    el.classList.add('home-owl-cheer');
+    el.addEventListener('animationend', () => el.classList.remove('home-owl-cheer'), { once: true });
 }
 
 export function applyTheme() {

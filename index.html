@@ -79,10 +79,13 @@
         ========================================================== -->
         <section id="view-home" class="space-y-6">
             <div class="bg-white/95 rounded-3xl p-5 sm:p-7 border-3 border-sky-300 shadow-md flex flex-col gap-4">
-                <div>
-                    <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-extrabold uppercase tracking-wider mb-2">Välkommen till MatteÄventyret!</span>
-                    <h1 class="font-display font-bold text-2xl sm:text-4xl text-slate-900 leading-tight">Vad vill du träna på idag?</h1>
-                    <p class="text-slate-600 font-semibold text-sm sm:text-base mt-1 max-w-2xl">Övningarna är ordnade i pedagogisk inlärningsordning (1–20) – använd <strong>Kladdblocket</strong> eller <strong>Visa hur man tänker</strong> när du vill!</p>
+                <div class="flex items-center gap-3 sm:gap-5">
+                    <div class="flex-1 min-w-0">
+                        <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-extrabold uppercase tracking-wider mb-2">Välkommen till MatteÄventyret!</span>
+                        <h1 class="font-display font-bold text-2xl sm:text-4xl text-slate-900 leading-tight">Vad vill du träna på idag?</h1>
+                        <p class="text-slate-600 font-semibold text-sm sm:text-base mt-1 max-w-2xl">Övningarna är ordnade i pedagogisk inlärningsordning (1–20) – använd <strong>Kladdblocket</strong> eller <strong>Visa hur man tänker</strong> när du vill!</p>
+                    </div>
+                    <button id="home-owl" onclick="homeOwlTap()" title="Olle — din mattevän" class="flex-none w-20 h-20 sm:w-32 sm:h-32 cursor-pointer"></button>
                 </div>
                 <div class="flex flex-wrap gap-2.5">
                     <button onclick="navigateTo('school')" class="btn-3d bg-gradient-to-r from-violet-500 to-indigo-600 text-white font-display font-bold px-5 py-3.5 rounded-2xl text-base flex items-center justify-center gap-2 flex-1 sm:flex-none sm:min-w-[15rem]">
