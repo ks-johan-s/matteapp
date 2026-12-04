@@ -38,8 +38,9 @@ import * as ns_battle from './battle.js';
 import * as ns_olle from './olle.js';
 import * as ns_playfirst from './playfirst.js';
 import * as ns_runner from './runner.js';
+import * as ns_tour from './tour.js';
 
-Object.assign(window, ns_core, ns_utils, ns_hints, ns_visuals, ns_sheets, ns_navigation, ns_addsub, ns_mult, ns_div, ns_conn, ns_np6, ns_npd, ns_prob, ns_seq, ns_algo, ns_scale, ns_frac, ns_combo, ns_decimal, ns_length, ns_volweight, ns_clock, ns_shop, ns_geo, ns_chart, ns_avg, ns_word, ns_scratchpad, ns_mult_table, ns_levels, ns_demo, ns_starshop, ns_battle, ns_olle, ns_playfirst, ns_runner);
+Object.assign(window, ns_core, ns_utils, ns_hints, ns_visuals, ns_sheets, ns_navigation, ns_addsub, ns_mult, ns_div, ns_conn, ns_np6, ns_npd, ns_prob, ns_seq, ns_algo, ns_scale, ns_frac, ns_combo, ns_decimal, ns_length, ns_volweight, ns_clock, ns_shop, ns_geo, ns_chart, ns_avg, ns_word, ns_scratchpad, ns_mult_table, ns_levels, ns_demo, ns_starshop, ns_battle, ns_olle, ns_playfirst, ns_runner, ns_tour);
 
 // Autofokus i svarsrutan: wrappa alla generate*Question så att fokus
 // flyttas även när frågan genereras via inline-onclick ("Nästa uppgift").
@@ -224,6 +225,7 @@ function initApp() {
     ns_starshop.initStarShop();
     ns_battle.checkBattleHash();
     ns_olle.initOlle();
+    ns_tour.maybeAutoStartTour();
     const startView = state.currentView && state.currentView !== 'home' && document.getElementById(`view-${state.currentView}`) ? state.currentView : 'home';
     navigateTo(startView);
 

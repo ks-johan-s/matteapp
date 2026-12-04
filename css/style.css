@@ -2082,3 +2082,97 @@ body.focus-mode-active #olle-guide {
 .runner-btn-secondary {
     background: white; color: #075985; font-weight: 800; padding: 12px 20px; border-radius: 16px;
 }
+
+/* ---- Första-gången-guiden (tour) ---- */
+#tour-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+}
+#tour-dim {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.62);
+    backdrop-filter: blur(2px);
+}
+#tour-ring {
+    position: absolute;
+    display: none;
+    border-radius: 18px;
+    box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.9), 0 0 0 4000px rgba(15, 23, 42, 0.62);
+    animation: tourRingPulse 1.8s ease-in-out infinite;
+    pointer-events: none;
+    transition: all 0.35s ease;
+}
+@keyframes tourRingPulse {
+    0%, 100% { box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.9), 0 0 0 4000px rgba(15, 23, 42, 0.62), 0 0 20px 2px rgba(251, 191, 36, 0.5); }
+    50% { box-shadow: 0 0 0 7px rgba(251, 191, 36, 1), 0 0 0 4000px rgba(15, 23, 42, 0.62), 0 0 34px 8px rgba(251, 191, 36, 0.7); }
+}
+#tour-card {
+    position: absolute;
+    width: 360px;
+    max-width: calc(100vw - 24px);
+    background: white;
+    border: 3px solid #a78bfa;
+    border-radius: 22px;
+    padding: 14px;
+    display: flex;
+    gap: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    transition: top 0.35s ease, left 0.35s ease;
+    z-index: 91;
+}
+#tour-card.tour-centered {
+    transform: translate(-50%, -50%);
+}
+#tour-avatar {
+    width: 58px;
+    height: 58px;
+    flex-shrink: 0;
+    animation: olleBreathe 3.2s ease-in-out infinite;
+}
+#tour-content { flex: 1; min-width: 0; }
+#tour-title {
+    font-weight: 900;
+    font-size: 17px;
+    color: #4c1d95;
+    margin-bottom: 3px;
+}
+#tour-text {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #334155;
+    line-height: 1.45;
+    margin-bottom: 10px;
+}
+#tour-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+#tour-progress {
+    font-size: 11px;
+    font-weight: 800;
+    color: #94a3b8;
+}
+#tour-skip {
+    font-size: 12px;
+    font-weight: 800;
+    color: #94a3b8;
+    padding: 6px 8px;
+    border-radius: 10px;
+}
+#tour-skip:hover { color: #475569; background: #f1f5f9; }
+#tour-next {
+    background: linear-gradient(135deg, #8b5cf6, #6366f1);
+    color: white;
+    font-weight: 900;
+    font-size: 14px;
+    padding: 8px 16px;
+    border-radius: 12px;
+    box-shadow: 0 3px 10px rgba(99, 102, 241, 0.4);
+    transition: transform 0.12s ease;
+}
+#tour-next:hover { transform: scale(1.05); }
+#tour-next:active { transform: scale(0.95); }

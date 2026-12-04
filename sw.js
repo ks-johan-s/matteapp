@@ -51,7 +51,8 @@ const SHELL = [
     './js/owl.js',
     './js/olle.js',
     './js/playfirst.js',
-    './js/runner.js'
+    './js/runner.js',
+    './js/tour.js'
 ];
 
 self.addEventListener('install', (e) => {
