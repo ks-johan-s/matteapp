@@ -65,7 +65,13 @@ export function highlightMultCell(r, c, lock = false) {
 
     const readout = document.getElementById('mult-helper-readout');
     if (readout) {
-        readout.textContent = `${target.r} × ${target.c} = ${target.r * target.c}${state.lockedTableCell ? ' 📌' : ''}`;
+        const prod = target.r * target.c;
+        const pin = state.lockedTableCell ? ' 📌' : '';
+        // Fakta-familjen: samma tre tal i multiplikation och division — barnen
+        // ska se att de hör ihop. Divisionsraderna är alltid exakta här.
+        readout.innerHTML =
+            `<div class="text-base sm:text-lg leading-tight">${target.r} × ${target.c} = ${prod}${pin}</div>` +
+            `<div class="text-xs sm:text-sm font-bold text-amber-800/90 mt-0.5">${prod} ÷ ${target.r} = ${target.c} &nbsp;•&nbsp; ${prod} ÷ ${target.c} = ${target.r}</div>`;
     }
 }
 

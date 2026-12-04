@@ -392,7 +392,7 @@ input.digit-struck {
 .mult-table-cell {
     transition: opacity 0.12s ease, color 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease;
 }
-.mult-focusing .mult-table-cell { opacity: 0.3; }
+.mult-focusing .mult-table-cell { opacity: 0.55; }
 .mult-focusing .mult-hl-row-col,
 .mult-focusing .mult-hl-header,
 .mult-focusing .mult-hl-active { opacity: 1; }
