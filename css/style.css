@@ -2093,7 +2093,11 @@ body.focus-mode-active #olle-guide {
     position: absolute;
     inset: 0;
     background: rgba(15, 23, 42, 0.62);
-    backdrop-filter: blur(2px);
+}
+/* vid mål-steg döljs dim-lagret — ringens 4000px-skugga mörklägger istället,
+   så det highlightade elementet behåller full skärpa */
+#tour-overlay.tour-has-target #tour-dim {
+    display: none;
 }
 #tour-ring {
     position: absolute;

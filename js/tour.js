@@ -105,6 +105,7 @@ function renderTourStep() {
     document.getElementById('tour-next').textContent = last ? 'Klart! 🎉' : 'Nästa →';
     document.getElementById('tour-skip').style.visibility = last ? 'hidden' : 'visible';
 
+    document.getElementById('tour-overlay').classList.toggle('tour-has-target', !!step.target);
     if (step.target) {
         const el = document.querySelector(step.target);
         if (el) {
