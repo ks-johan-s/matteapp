@@ -203,15 +203,8 @@ function restoreSavedState() {
     }
     state.soundOn = hadSound;
 
-    const sb = document.getElementById('sound-btn');
-    if (sb) sb.textContent = state.soundOn ? '🔊' : '🔇';
-    if (state.focusMode) {
-        document.body.classList.add('focus-mode-active');
-        const fb = document.getElementById('focus-mode-btn');
-        if (fb) {
-            fb.className = 'w-9 h-9 rounded-2xl flex items-center justify-center text-base bg-teal-600 border border-teal-700 text-white';
-        }
-    }
+    if (state.focusMode) document.body.classList.add('focus-mode-active');
+    refreshSettingsMenu();
     const sc = document.getElementById('star-count');
     if (sc) sc.textContent = state.stars;
     const stc = document.getElementById('streak-count');

@@ -1547,6 +1547,64 @@ body.battle-active #scratchpad-toggle-btn {
     opacity: 0.6;
 }
 .olle-bubble-speaker:hover { opacity: 1; }
+/* Snabba verktygstips — ersätter den tröga inbyggda title-tooltipen */
+#app-tooltip {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    background: #1e293b;
+    color: #f8fafc;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 800;
+    font-size: 12px;
+    line-height: 1.3;
+    padding: 5px 10px;
+    border-radius: 9px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+    max-width: min(240px, 80vw);
+    text-align: center;
+    opacity: 0;
+    transform: translateX(-50%);
+    transition: opacity 0.12s ease;
+}
+#app-tooltip.above { transform: translateX(-50%) translateY(-100%); }
+#app-tooltip.show { opacity: 1; }
+
+/* Inställningsmenyn (⚙️) i headern */
+.settings-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 12px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 800;
+    font-size: 13px;
+    color: #334155;
+    text-align: left;
+    transition: background 0.1s ease;
+}
+.settings-item:hover { background: #f1f5f9; }
+.settings-item-emoji { font-size: 16px; flex: none; }
+.settings-item-label { flex: 1; line-height: 1.25; }
+.settings-item-state {
+    flex: none;
+    font-size: 11px;
+    font-weight: 900;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #64748b;
+}
+.settings-item.on .settings-item-state {
+    background: #d1fae5;
+    color: #047857;
+}
+
 /* Olle på startsidan — stor och levande i välkomstrutan */
 #home-owl {
     background: transparent;

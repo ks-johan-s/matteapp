@@ -55,18 +55,30 @@
                     <span class="font-display font-bold text-sm text-orange-600">🔥 <span id="streak-count">0</span></span>
                 </div>
 
-                <button id="focus-mode-btn" onclick="toggleFocusMode()" title="Lugn vy – utan stjärnor och bakgrundsfärger" class="w-9 h-9 rounded-2xl bg-teal-50 hover:bg-teal-100 border border-teal-300 text-teal-900 flex items-center justify-center text-base">🧘</button>
-
                 <button id="scratchpad-toggle-btn" onclick="toggleScratchpad()" title="Kladdblock – rita och räkna" class="w-9 h-9 rounded-2xl bg-sky-100 hover:bg-sky-200 border border-sky-300 flex items-center justify-center text-base">✍️</button>
 
                 <button onclick="toggleTableDrawer()" title="Multiplikationstabellen" class="w-9 h-9 rounded-2xl bg-amber-100 hover:bg-amber-200 border border-amber-300 flex items-center justify-center text-base">📊</button>
 
-                <button id="tts-auto-btn" onclick="toggleTtsAuto()" title="Olle läser upp frågorna" class="w-9 h-9 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-300 flex items-center justify-center text-base">
-                    📖
-                </button>
-                <button id="sound-btn" onclick="toggleSound()" title="Ljud på/av" class="w-9 h-9 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-300 flex items-center justify-center text-base">
-                    🔊
-                </button>
+                <div class="relative">
+                    <button id="settings-btn" onclick="toggleSettingsMenu()" title="Inställningar – ljud, uppläsning och lugn vy" class="w-9 h-9 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-300 flex items-center justify-center text-base">⚙️</button>
+                    <div id="settings-menu" class="hidden absolute right-0 top-full mt-2 w-60 bg-white rounded-2xl shadow-xl border-2 border-slate-200 p-1.5 z-50">
+                        <button id="sound-btn" onclick="toggleSound()" class="settings-item">
+                            <span class="settings-item-emoji" id="sound-emoji">🔊</span>
+                            <span class="settings-item-label">Ljudeffekter</span>
+                            <span class="settings-item-state">På</span>
+                        </button>
+                        <button id="tts-auto-btn" onclick="toggleTtsAuto()" class="settings-item">
+                            <span class="settings-item-emoji">📖</span>
+                            <span class="settings-item-label">Olle läser frågorna</span>
+                            <span class="settings-item-state">Av</span>
+                        </button>
+                        <button id="focus-mode-btn" onclick="toggleFocusMode()" class="settings-item">
+                            <span class="settings-item-emoji">🧘</span>
+                            <span class="settings-item-label">Lugn vy</span>
+                            <span class="settings-item-state">Av</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </header>

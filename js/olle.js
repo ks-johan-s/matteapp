@@ -1,7 +1,7 @@
 // js/olle.js — Olle som handledare: en liten levande följeslagare i övningsvyerna.
 // Återhållsam som princip: reagerar på rätt/fel, pulserar när en ledtråd är
 // lämplig, och läser upp på begäran. Försvinner i fokusläge och under battle.
-import { state, playSound } from './core.js';
+import { state, playSound, refreshSettingsMenu } from './core.js';
 import { owlSVG } from './owl.js';
 import { getEquipped } from './starshop.js';
 
@@ -220,11 +220,7 @@ export function olleTap() {
 export function toggleTtsAuto() {
     state.ttsAuto = !state.ttsAuto;
     playSound('click');
-    const btn = document.getElementById('tts-auto-btn');
-    if (btn) {
-        btn.className = 'w-9 h-9 rounded-2xl border flex items-center justify-center text-base ' +
-            (state.ttsAuto ? 'bg-violet-500 border-violet-600 text-white' : 'bg-slate-100 hover:bg-slate-200 border-slate-300');
-    }
+    refreshSettingsMenu();
     if (state.ttsAuto) { const q = questionText(); if (q) olleSpeak(q); }
     else speechSynthesis?.cancel();
 }

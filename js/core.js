@@ -170,6 +170,54 @@ export function loadState() {
     }
 }
 
+// Snabba egenritade verktygstips. Den inbyggda title-tooltipen dröjer ~1,5 s
+// och känns trög — vi flyttar title-texten till data-tip vid första mouseover
+// (så den inbyggda aldrig hinner visas) och visar vår egen efter 120 ms.
+// Delegation gör att det fungerar på alla element, även dynamiskt skapade.
+(function initQuickTooltips() {
+    const tip = document.createElement('div');
+    tip.id = 'app-tooltip';
+    document.body.appendChild(tip);
+    let tipTimer = null, tipTarget = null;
+
+    function hideTip() {
+        clearTimeout(tipTimer);
+        tip.classList.remove('show');
+        tipTarget = null;
+    }
+
+    document.addEventListener('mouseover', (e) => {
+        const el = e.target instanceof Element ? e.target.closest('[title],[data-tip]') : null;
+        if (!el) return;
+        const text = el.getAttribute('title') || el.dataset.tip;
+        if (!text) return;
+        if (el.hasAttribute('title')) {
+            el.dataset.tip = text;
+            el.removeAttribute('title');
+        }
+        if (tipTarget === el) return;
+        tipTarget = el;
+        clearTimeout(tipTimer);
+        tipTimer = setTimeout(() => {
+            if (tipTarget !== el) return;
+            tip.textContent = text;
+            const r = el.getBoundingClientRect();
+            const half = tip.offsetWidth / 2;
+            const cx = Math.max(half + 8, Math.min(window.innerWidth - half - 8, r.left + r.width / 2));
+            tip.style.left = cx + 'px';
+            const below = r.bottom + 8 + tip.offsetHeight + 8 < window.innerHeight;
+            tip.style.top = below ? (r.bottom + 6) + 'px' : (r.top - 6) + 'px';
+            tip.classList.toggle('above', !below);
+            tip.classList.add('show');
+        }, 120);
+    });
+    document.addEventListener('mouseout', (e) => {
+        if (tipTarget && !tipTarget.contains(e.relatedTarget)) hideTip();
+    });
+    document.addEventListener('mousedown', hideTip, true);
+    window.addEventListener('scroll', hideTip, true);
+})();
+
 // Spara automatiskt när sidan lämnas/göms och regelbundet (lägesval, inställningar).
 window.addEventListener('pagehide', saveState);
 document.addEventListener('visibilitychange', () => {
@@ -224,21 +272,48 @@ export function playSound(type) {
     } catch (e) {}
 }
 
+export function refreshSettingsMenu() {
+    const rows = [
+        ['sound-btn', state.soundOn],
+        ['tts-auto-btn', state.ttsAuto],
+        ['focus-mode-btn', state.focusMode],
+    ];
+    for (const [id, on] of rows) {
+        const btn = document.getElementById(id);
+        if (!btn) continue;
+        btn.classList.toggle('on', !!on);
+        const st = btn.querySelector('.settings-item-state');
+        if (st) st.textContent = on ? 'På' : 'Av';
+    }
+    const emoji = document.getElementById('sound-emoji');
+    if (emoji) emoji.textContent = state.soundOn ? '🔊' : '🔇';
+}
+
+export function toggleSettingsMenu() {
+    playSound('click');
+    document.getElementById('settings-menu')?.classList.toggle('hidden');
+}
+
+document.addEventListener('click', (e) => {
+    const menu = document.getElementById('settings-menu');
+    if (!menu || menu.classList.contains('hidden')) return;
+    if (menu.contains(e.target) || e.target.closest?.('#settings-btn')) return;
+    menu.classList.add('hidden');
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.getElementById('settings-menu')?.classList.add('hidden');
+});
+
 export function toggleSound() {
     state.soundOn = !state.soundOn;
-    document.getElementById('sound-btn').textContent = state.soundOn ? '🔊' : '🔇';
+    refreshSettingsMenu();
 }
 
 export function toggleFocusMode() {
     playSound('click');
     state.focusMode = !state.focusMode;
     document.body.classList.toggle('focus-mode-active', state.focusMode);
-    const btn = document.getElementById('focus-mode-btn');
-    if (btn) {
-        btn.className = 'w-9 h-9 rounded-2xl flex items-center justify-center text-base ' + (state.focusMode
-            ? 'bg-teal-600 border border-teal-700 text-white'
-            : 'bg-teal-50 hover:bg-teal-100 border border-teal-300 text-teal-900');
-    }
+    refreshSettingsMenu();
 }
 
 export function addReward(points = 1) {
