@@ -107,10 +107,8 @@ function generateClockQuestionInner() {
         const ansStr = formatDigitalTime(dispH, m);
         state.currentClock = { mode: 'read', h, m, ansStr };
 
-        document.getElementById('clock-mode-badge').textContent = isAfternoon ? '🌙 Klockslag (Eftermiddag)' : '🕒 Klockslag';
-        document.getElementById('clock-question-text').textContent = isAfternoon
-            ? 'Hur mycket är klockan på eftermiddagen / kvällen?'
-            : 'Hur mycket är klockan (förmiddag)?';
+        document.getElementById('clock-mode-badge').textContent = `🕒 Klockslag (${timeOfDayName(dispH)})`;
+        document.getElementById('clock-question-text').textContent = `Hur mycket är klockan på ${timeOfDayDefinite(dispH)}?`;
         document.getElementById('clock-svg-container').innerHTML = renderClockSVG(h, m, 195, false, null, { allMinCounts: state.clockShowMinutes });
 
         setHintSteps('clock', [
@@ -238,7 +236,7 @@ function generateClockVisualQuestion(mode) {
         </button>`).join('');
 
     if (mode === 'digital') {
-        badgeEl.textContent = isAfternoon ? '🖥️ Digital tid (Eftermiddag)' : '🖥️ Digital tid';
+        badgeEl.textContent = `🖥️ Digital tid (${timeOfDayName(dispH)})`;
         qEl.textContent = 'Vilken klocka visar samma tid?';
         svgEl.innerHTML = bigDigLabel(digStr);
         state.currentClock = { mode, h, m, ansStr: formatDigitalTime(h, m), choices: pairChoices.map(p => formatDigitalTime(p.h, p.m)), ansLabel: `Rätt klocka! ${digStr} är ${word}` };
@@ -283,7 +281,7 @@ function generateClockVisualQuestion(mode) {
             `<p>Kolla timvisaren också – den ska vara på väg mot <strong>${m >= 25 ? 'nästa' : 'den passerade'} timmen</strong> ➔ ${digStr}!</p>`
         ]);
     } else {
-        qEl.textContent = isAfternoon ? 'Vilken tid är det på eftermiddagen?' : 'Vilken tid är det?';
+        qEl.textContent = `Vilken tid är det på ${timeOfDayDefinite(dispH)}?`;
         svgEl.innerHTML = bigLabel(word);
         const dChoices = pairChoices.map(p => {
             const pd = isAfternoon ? (p.h === 12 ? 12 : p.h + 12) : p.h;
@@ -542,6 +540,22 @@ export function checkClockConvertTyped() {
 }
 
 const CLOCK_WORD_MINS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+
+
+// Svensk dygnsindelning: natt 22–05, morgon 06–08, förmiddag 09–11,
+// middag 12, eftermiddag 13–17, kväll 18–21. Bestämd form för frågetexter.
+function timeOfDayDefinite(h24) {
+    if (h24 >= 6 && h24 < 9) return 'morgonen';
+    if (h24 >= 9 && h24 < 12) return 'förmiddagen';
+    if (h24 >= 12 && h24 < 13) return 'middagen';
+    if (h24 >= 13 && h24 < 18) return 'eftermiddagen';
+    if (h24 >= 18 && h24 < 22) return 'kvällen';
+    return 'natten';
+}
+function timeOfDayName(h24) {
+    const d = timeOfDayDefinite(h24);
+    return d.charAt(0).toUpperCase() + d.slice(1, -2); // Natt/Morgon/Förmiddag/… utan -en
+}
 
 export function describeTimeInWords(h, m) {
     const names = ['tolv', 'ett', 'två', 'tre', 'fyra', 'fem', 'sex', 'sju', 'åtta', 'nio', 'tio', 'elva', 'tolv'];
