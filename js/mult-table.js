@@ -70,8 +70,11 @@ export function highlightMultCell(r, c, lock = false) {
         // Fakta-familjen: samma tre tal i multiplikation och division — barnen
         // ska se att de hör ihop. Divisionsraderna är alltid exakta här.
         readout.innerHTML =
-            `<div class="text-base sm:text-lg leading-tight">${target.r} × ${target.c} = ${prod}${pin}</div>` +
-            `<div class="text-xs sm:text-sm font-bold text-amber-800/90 mt-0.5">${prod} ÷ ${target.r} = ${target.c} &nbsp;•&nbsp; ${prod} ÷ ${target.c} = ${target.r}</div>`;
+            `<div class="text-lg sm:text-xl leading-tight">${target.r} × ${target.c} = ${prod}${pin}</div>` +
+            `<div class="mt-1.5 pt-1.5 border-t-2 border-amber-300/60 grid grid-cols-2 gap-x-3 text-sm sm:text-base font-bold text-amber-900">` +
+                `<span>${prod} ÷ ${target.r} = <strong>${target.c}</strong></span>` +
+                `<span>${prod} ÷ ${target.c} = <strong>${target.r}</strong></span>` +
+            `</div>`;
     }
 }
 
