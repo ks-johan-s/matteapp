@@ -653,6 +653,7 @@ export function buildChartDemoSteps() {
     if (state.chartSubMode === 'pie') return buildPieDemo();
     if (state.chartSubMode === 'line') return buildLineDemo();
     if (state.chartSubMode === 'prop') return buildPropDemo();
+    if (state.chartSubMode === 'multiline') return buildMultiLineDemo();
     const items = [{ label: '🍎', val: 6 }, { label: '🍌', val: 9 }, { label: '🍇', val: 4 }, { label: '🍓', val: 7 }];
     const chart = (hi = [], bracket = false) => `<div class="flex justify-center">${renderBarChartSVG('Favoritfrukt i klassen', items, hi, bracket)}</div>`;
     return { steps: [
@@ -700,6 +701,38 @@ function buildPieDemo() {
               { label: '8', ok: false },
           ] },
           doneText: 'Rätt! 16 ÷ 4 = 4 elever. Bråk av antal fast i diagramform! 🎉' },
+    ] };
+}
+
+function buildMultiLineDemo() {
+    // Maria börjar på noll men läser 30 sidor/dag; Mikael har 60 sidors
+    // försprång men läser bara 10/dag — de möts dag 3 (båda på 90).
+    const series = [
+        { name: 'Maria', color: '#0284c7', rate: 30, start: 0 },
+        { name: 'Mikael', color: '#e11d48', rate: 10, start: 60 },
+    ];
+    const chart = (opts = {}) => `<div class="flex justify-center">${renderMultiLineSVG(
+        'Läsutmaningen — sidor per dag', 5, series, { ...opts, xCaption: 'dagar' })}</div>`;
+    return { steps: [
+        { text: `<p>Här är <strong>två linjer i samma diagram</strong>! Maria och Mikael tävlar om vem som läser mest. <strong>Teckenförklaringen</strong> längst ner visar vem som är vem: blå är Maria, röd är Mikael.</p>`,
+          html: chart() },
+        { text: `<p>Varje punkt visar hur många sidor man läst <strong>sammanlagt</strong> den dagen. Avläs Marias linje dag 3: följ den röda streckade linjen upp, sen den blå ut mot skalan — <strong>90 sidor</strong>!</p>`,
+          html: chart({ guideX: 3, guideSeries: 0 }) },
+        { text: `<p>Hur snabbt läser man? Det syns på hur <strong>brant</strong> linjen är! Marias linje stiger 30 sidor varje dag — Mikaels bara 10. Brantare linje = fortare läsare.</p>`,
+          html: `<div class="flex justify-center gap-6 items-center font-display font-bold text-lg">
+              <div class="text-center"><div class="text-sky-600">Maria 📈</div><div class="demo-pop text-sky-700">+30 sidor/dag</div></div>
+              <div class="text-center"><div class="text-rose-600">Mikael 📉</div><div class="demo-pop text-rose-700">+10 sidor/dag</div></div>
+          </div>` },
+        { text: `<p>Men vänta — Mikaels linje börjar på <strong>60</strong>! Han hade redan läst 60 sidor när utmaningen startade. Trots försprånget hinner Maria <strong>ifatt</strong>: dag 3 möts linjerna — båda har läst 90 sidor. Där linjerna korsar har Maria hunnit ifatt!</p>`,
+          html: chart({ guideX: 3, guideSeries: 0 }) },
+        { text: `<p><strong>Din tur!</strong> Titta på hur brant Mikaels linje är — hur många sidor läser han <strong>varje dag</strong>?</p>`,
+          html: chart(),
+          guess: { options: [
+              { label: '60 sidor', ok: false },
+              { label: '10 sidor', ok: true },
+              { label: '30 sidor', ok: false },
+          ] },
+          doneText: 'Rätt! Mikaels linje stiger bara 10 sidor per dag — 60 var hans försprång, inte hans tempo! 🎉' },
     ] };
 }
 

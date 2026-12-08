@@ -242,7 +242,7 @@ export const LEVEL_MODULES = {
             { icon: '⚖️', label: 'Jämför & Totalt', desc: 'Skillnader och summor', apply: () => { setChartSubMode('diff'); return 'chart'; } },
             { icon: '🥧', label: 'Cirkeldiagram', desc: 'Andelar av en helhet', demo: true, apply: () => { setChartSubMode('pie'); return 'chart'; } },
             { icon: '📈', label: 'Linjediagram', desc: 'Temperatur över en vecka', demo: true, apply: () => { setChartSubMode('line'); return 'chart'; } },
-            { icon: '🏃', label: 'Två linjer', desc: 'Vem är snabbast — och när hinner man ifatt?', apply: () => { setChartSubMode('multiline'); return 'chart'; } },
+            { icon: '🏃', label: 'Två linjer', desc: 'Vem är snabbast — och när hinner man ifatt?', demo: true, apply: () => { setChartSubMode('multiline'); return 'chart'; } },
             { icon: '📐', label: 'Proportionalitet', desc: 'Samband och grafer', demo: true, apply: () => { setChartSubMode('prop'); return 'chart'; } },
         ],
         explore: [
@@ -305,8 +305,8 @@ export const LEVEL_MODULES = {
     coord: {
         title: 'Koordinatsystem', icon: '📍',
         steps: [
-            { icon: '🔍', label: 'Läs av punkten', desc: 'Vilka koordinater har punkten?', apply: () => { setCoordSubMode('read'); return 'coord'; } },
-            { icon: '🎯', label: 'Placera punkten', desc: 'Tryck i rutan där punkten ska ligga', apply: () => { setCoordSubMode('place'); return 'coord'; } },
+            { icon: '🔍', label: 'Läs av punkten', desc: 'Vilka koordinater har punkten?', demo: true, apply: () => { setCoordSubMode('read'); return 'coord'; } },
+            { icon: '🎯', label: 'Placera punkten', desc: 'Tryck i rutan där punkten ska ligga', demo: true, apply: () => { setCoordSubMode('place'); return 'coord'; } },
         ],
         explore: [
             { icon: '🔀', label: 'Blandat', apply: () => { setCoordSubMode('mix'); return 'coord'; } },

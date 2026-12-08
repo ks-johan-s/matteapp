@@ -214,6 +214,86 @@ function genCoordPlace(r, pt) {
     mountCoord(badge, qText, hints, render());
 }
 
+
+/* ---------- "Visa mig"-genomgångar ----------
+   Fasta exempel (inte övningens egen punkt, så demon aldrig avslöjar
+   svaret). Avläsningsdemon anpassas efter svårighetsgrad — negativa
+   koordinater förklaras bara när de faktiskt förekommer. */
+export function buildCoordDemoSteps() {
+    const mode = state.coordSubMode === 'place' ? 'place' : 'read';
+    return mode === 'place' ? buildCoordPlaceDemo() : buildCoordReadDemo();
+}
+
+function buildCoordReadDemo() {
+    const r = { minX: 0, maxX: 5, minY: 0, maxY: 5 };
+    const pt = { x: 3, y: 4 };
+    const grid = (opts = {}) => coordGridSVG({ ...r, points: [{ x: pt.x, y: pt.y, label: 'A' }], ...opts });
+    const steps = [
+        { text: `<p>Ett <strong>koordinatsystem</strong> är som en karta med två nummerlinjer! Den vågräta linjen är <strong>x-axeln</strong> — tänk på den som en <strong>korridor</strong>. Den lodräta är <strong>y-axeln</strong> — tänk på den som en <strong>hiss</strong>.</p>`,
+          html: `<div class="flex justify-center">${grid()}</div>` },
+        { text: `<p>Varje punkt har en adress med <strong>två tal</strong>, som (3, 4). För att hitta den: <strong>först korridoren, sen hissen!</strong> Den <strong>blå</strong> streckade linjen visar vägen rakt ner till x-axeln — där står siffran <strong>3</strong>. Det är x-koordinaten.</p>`,
+          html: `<div class="flex justify-center">${grid({ guides: { x: pt.x, y: pt.y } })}</div>` },
+        { text: `<p>Nu hissen! Följ den <strong>röda</strong> streckade linjen vågrätt ut mot y-axeln — den landar på <strong>4</strong>. Det är y-koordinaten. Punkten A är alltså <strong>(3, 4)</strong>!</p>`,
+          html: `<div class="flex justify-center">${grid({ guides: { x: pt.x, y: pt.y } })}</div>` },
+        { text: `<p>Kom alltid ihåg ordningen: <strong>x kommer FÖRE y</strong> — både i alfabetet och i parentesen! (3, 4) och (4, 3) är två helt olika platser.</p>`,
+          warn: true,
+          html: `<div class="demo-pop font-display font-bold text-xl text-center text-violet-700">(3, 4) ≠ (4, 3) — ordningen spelar roll!</div>` },
+    ];
+    if (state.difficulty === 'hard') {
+        const rn = { minX: -5, maxX: 5, minY: -5, maxY: 5 };
+        const pn = { x: -2, y: -3 };
+        steps.push(
+            { text: `<p>På Utmaning finns <strong>alla fyra kvadranterna</strong>! Axlarna korsar varandra vid noll — <strong>origo</strong>. Till vänster om origo är x <strong>negativt</strong>, och under x-axeln är y negativt.</p>`,
+              html: `<div class="flex justify-center">${coordGridSVG({ ...rn, points: [{ x: pn.x, y: pn.y, label: 'B' }] })}</div>` },
+            { text: `<p>Samma regel gäller! Punkt B: först korridoren — 2 steg åt <strong>vänster</strong> ger x = <strong>−2</strong>. Sen hissen — 3 steg <strong>nedåt</strong> ger y = <strong>−3</strong>. Punkten är <strong>(−2, −3)</strong>.</p>`,
+              html: `<div class="flex justify-center">${coordGridSVG({ ...rn, points: [{ x: pn.x, y: pn.y, label: 'B' }], guides: { x: pn.x, y: pn.y } })}</div>` },
+        );
+    }
+    steps.push(
+        { text: `<p><strong>Din tur!</strong> Vilka koordinater har punkt A här intill?</p>`,
+          html: `<div class="flex justify-center">${coordGridSVG({ ...r, points: [{ x: 4, y: 2, label: 'A' }], guides: { x: 4, y: 2 } })}</div>`,
+          guess: { options: [
+              { label: '(2, 4)', ok: false },
+              { label: '(4, 2)', ok: true },
+              { label: '(4, 3)', ok: false },
+          ] },
+          doneText: 'Rätt! Korridoren först: x = 4. Sen hissen: y = 2. Punkten är (4, 2)! 🎉' },
+    );
+    return { steps };
+}
+
+function buildCoordPlaceDemo() {
+    const r = { minX: 0, maxX: 5, minY: 0, maxY: 5 };
+    const pt = { x: 2, y: 3 };
+    const plain = (opts = {}) => coordGridSVG({ ...r, ...opts });
+    const steps = [
+        { text: `<p>Nu ska du få två tal — som <strong>(2, 3)</strong> — och själv trycka på rutan där punkten ligger! Börja alltid i <strong>origo</strong>, där axlarna möts nere i hörnet.</p>`,
+          html: `<div class="flex justify-center">${plain()}</div>` },
+        { text: `<p>Första talet är x = <strong>2</strong>. <strong>Korridoren först!</strong> Gå 2 steg åt höger längs x-axeln — som att räkna rutor på marken.</p>`,
+          html: `<div class="flex justify-center">${plain({ guides: { x: pt.x, y: pt.y } })}</div>` },
+        { text: `<p>Andra talet är y = <strong>3</strong>. <strong>Sen hissen!</strong> Åk 3 steg uppåt därifrån. Där linjerna möts ska punkten ligga — det är <strong>(2, 3)</strong>!</p>`,
+          html: `<div class="flex justify-center">${plain({ guides: { x: pt.x, y: pt.y }, points: [{ x: pt.x, y: pt.y, color: '#0284c7' }] })}</div>` },
+    ];
+    if (state.difficulty === 'hard') {
+        const rn = { minX: -5, maxX: 5, minY: -5, maxY: 5 };
+        steps.push(
+            { text: `<p>På Utmaning är origo i <strong>mitten</strong>! Negativa tal byter håll: x = <strong>−2</strong> betyder 2 steg åt <strong>vänster</strong> istället, och y = <strong>−3</strong> betyder 3 steg <strong>nedåt</strong> istället för uppåt.</p>`,
+              html: `<div class="flex justify-center">${coordGridSVG({ ...rn, guides: { x: -2, y: -3 }, points: [{ x: -2, y: -3, color: '#0284c7' }] })}</div>` },
+        );
+    }
+    steps.push(
+        { text: `<p><strong>Din tur!</strong> Punkten <strong>(4, 1)</strong> — vilket spår stämmer?</p>`,
+          html: `<div class="flex justify-center">${plain()}</div>`,
+          guess: { options: [
+              { label: '1 steg höger, 4 upp', ok: false },
+              { label: '4 steg höger, 1 upp', ok: true },
+              { label: '4 steg upp, 1 höger', ok: false },
+          ] },
+          doneText: 'Rätt! x = 4 kommer först — 4 steg i korridoren, sen 1 steg i hissen! 🎉' },
+    );
+    return { steps };
+}
+
 export function placeCoordAt(x, y) {
     if (!state.currentCoord || state.currentCoord.mode !== 'place') return;
     if (!document.getElementById('coord-next-wrap').classList.contains('hidden')) return;
