@@ -127,11 +127,33 @@ export function renderScaleSVG(leftText, rightText, tiltDeg = -8) {
 // Varianter: pizza (klassikern), kaka (gräddtårta), munk (med hål!), paj.
 // Samma geometri — bara palett och dekor skiljer. Bråken är desamma.
 export const ROUND_TREATS = {
-    pizza: { name: 'pizzan', crust: '#d97706', edge: '#b45309', fill: '#fb7185', base: '#fef3c7' },
-    kaka:  { name: 'kakan', crust: '#92400e', edge: '#78350f', fill: '#f472b6', base: '#fff7ed' },
-    munk:  { name: 'munken', crust: '#b45309', edge: '#92400e', fill: '#c084fc', base: '#fde68a', hole: true },
-    paj:   { name: 'pajen', crust: '#a16207', edge: '#854d0e', fill: '#4ade80', base: '#fefce8' },
+    pizza: { name: 'pizzan', crust: '#d97706', edge: '#b45309', fill: '#fb7185', base: '#fef3c7', decor: 'pepperoni' },
+    kaka:  { name: 'kakan', crust: '#92400e', edge: '#78350f', fill: '#f472b6', base: '#fff7ed', decor: 'dollops' },
+    munk:  { name: 'munken', crust: '#b45309', edge: '#92400e', fill: '#c084fc', base: '#fde68a', hole: true, decor: 'sprinkles' },
+    paj:   { name: 'pajen', crust: '#a16207', edge: '#854d0e', fill: '#4ade80', base: '#fefce8', decor: 'chips' },
 };
+// Deterministiska dekor-prickar (samma layout varje gång — inget flimmer).
+function treatDecor(decor, cx, cy, r) {
+    if (!decor) return '';
+    const pts = [];
+    for (let i = 0; i < 9; i++) {
+        const ang = (i * 2.4 + 0.7) % (Math.PI * 2);
+        const rad = r * (0.35 + ((i * 37) % 40) / 100);
+        pts.push([cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)]);
+    }
+    if (decor === 'pepperoni') return pts.map((p, i) => i % 3 ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r * 0.085}" fill="#dc2626" opacity="0.85" stroke="#991b1b" stroke-width="1" />` : `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r * 0.05}" fill="#16a34a" opacity="0.8" />`).join('');
+    if (decor === 'sprinkles') return pts.map((p, i) => { const cols = ['#f43f5e', '#facc15', '#38bdf8', '#4ade80']; const rot = (i * 47) % 360; return `<rect x="${(p[0] - r * 0.06).toFixed(1)}" y="${(p[1] - r * 0.02).toFixed(1)}" width="${r * 0.12}" height="${r * 0.045}" rx="${r * 0.02}" fill="${cols[i % 4]}" transform="rotate(${rot} ${p[0].toFixed(1)} ${p[1].toFixed(1)})" opacity="0.9" />`; }).join('');
+    if (decor === 'chips') return pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r * 0.06}" fill="#78350f" opacity="0.9" />`).join('');
+    if (decor === 'dollops') { // gräddklickar runt kanten + lite strössel inuti
+        let out = '';
+        for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2;
+            out += `<circle cx="${(cx + r * 0.92 * Math.cos(a)).toFixed(1)}" cy="${(cy + r * 0.92 * Math.sin(a)).toFixed(1)}" r="${r * 0.09}" fill="#fff" opacity="0.95" />`;
+        }
+        return out + pts.filter((_, i) => i % 2).map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r * 0.035}" fill="#be185d" opacity="0.85" />`).join('');
+    }
+    return '';
+}
 export function renderPizzaSVG(den, selectedArr, interactive = false, clickPrefix = '', size = 150, anim = null, variant = 'pizza') {
     const pal = ROUND_TREATS[variant] || ROUND_TREATS.pizza;
     const cx = size / 2, cy = size / 2, r = size * 0.42;
@@ -168,10 +190,12 @@ export function renderPizzaSVG(den, selectedArr, interactive = false, clickPrefi
     }
 
     const hole = pal.hole ? `<circle cx="${cx}" cy="${cy}" r="${r * 0.26}" fill="#fffbeb" stroke="${pal.edge}" stroke-width="2" />` : '';
+    const decor = pal.decor && !interactive ? treatDecor(pal.decor, cx, cy, r) : '';
     return `
         <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="drop-shadow-xs">
             <circle cx="${cx}" cy="${cy}" r="${r + 4}" fill="${pal.crust}" />
             ${slicesHtml}
+            ${decor}
             ${hole}
         </svg>
     `;
