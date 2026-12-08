@@ -71,98 +71,384 @@ export function generateChartQuestion() {
     let mode = state.chartSubMode;
     if (mode === 'mix') mode = ['read', 'diff', 'pie', 'line', 'prop', 'multiline'][randInt(0, 5)];
     if (mode === 'pie') return genPieChart();
-    if (mode === 'line') return genLineChart();
     if (mode === 'prop') return genPropChart();
-    if (mode === 'multiline') return genMultiLineChart();
+    if (mode === 'line') { state.chartTask = buildLineTask(); return mountChartPart(); }
+    if (mode === 'multiline') { state.chartTask = buildMultiLineTask(); return mountChartPart(); }
 
-    let qText = '', answer = 0, badge = '', hints = [];
+    // stapeldiagram: read/diff blir flerdelade uppgifter
+    state.chartTask = buildBarTask(mode, theme, items);
+    return mountChartPart();
+}
 
-    if (mode === 'read') {
-        const idx = randInt(0, items.length - 1);
+// Uppgiftsläget: en uppgift = ett scenario + deluppgifter a) b) c) …
+// Pie/prop kör fortsatt enkelfrågor. Varje part bär allt som behövs
+// för att monteras; diagrammet ser identiskt ut genom hela uppgiften.
+const PASS_LENGTH = 3;
+const PART_LETTERS = ['a', 'b', 'c', 'd', 'e'];
+
+function barPart(badge, qText, answer, hints, theme, items, extra) {
+    return { badge, qText, answer, hints,
+        visual: renderBarChartSVG(theme.title, items),
+        extra: { kind: 'bar', ...(extra || {}) } };
+}
+
+function buildBarTask(mode, theme, items) {
+    const diff = state.difficulty;
+    const parts = [];
+    const n = items.length;
+
+    const mkRead = (idx) => {
         const target = items[idx];
-        answer = target.val;
-        badge = '📊 Läs av stapeldiagram';
-        qText = `Hur många visar stapeln för ${target.label} (${target.icon})?`;
+        return barPart('📊 Läs av stapeldiagram',
+            `Hur många visar stapeln för ${target.label} (${target.icon})?`,
+            target.val,
+            [`<p>Hitta stapeln för <strong>${target.label} ${target.icon}</strong> och följ den streckade linjen rakt ut till siffrorna till vänster (ligger toppen mitt emellan två streck är det mitt emellan talen!):</p>
+              ${renderBarChartSVG(theme.title, items, [idx], false)}`,
+             `<p>Stapeln för <strong>${target.label}</strong> visar <strong>${target.val}</strong>!</p>`],
+            theme, items);
+    };
 
-        hints = [
-            `<p>Hitta stapeln för <strong>${target.label} ${target.icon}</strong> och följ den streckade linjen rakt ut till siffrorna till vänster (ligger toppen mitt emellan två streck är det mitt emellan talen!):</p>
-             ${renderBarChartSVG(theme.title, items, [idx], false)}`,
-            `<p>Stapeln för <strong>${target.label}</strong> visar <strong>${answer}</strong>!</p>`
-        ];
-    } else if (isHard) {
+    const mkReadExtreme = (wantMax) => {
+        const vals = items.map(i => i.val);
+        const idx = wantMax ? vals.indexOf(Math.max(...vals)) : vals.indexOf(Math.min(...vals));
+        const target = items[idx];
+        const adj = wantMax ? 'HÖGSTA' : 'LÄGSTA';
+        return barPart('📊 Hitta och läs av',
+            `Hur många visar den ${adj} stapeln?`,
+            target.val,
+            [`<p>Två steg i en fråga! Först: hitta vilken stapel som är <strong>${adj.toLowerCase()}</strong> — du behöver inte läsa av exakt, bara jämföra höjderna med ögat.</p>`,
+             `<p>Den ${adj.toLowerCase()} stapeln är <strong>${target.label} ${target.icon}</strong>! Läs av den mot skalan: <strong>${target.val}</strong>!</p>
+              ${renderBarChartSVG(theme.title, items, [idx], false)}`],
+            theme, items);
+    };
+
+    const pickPair = (avoidEqual = true) => {
+        let i1 = randInt(0, n - 1), i2 = randInt(0, n - 1), guard = 0;
+        while ((i2 === i1 || (avoidEqual && items[i1].val === items[i2].val)) && guard++ < 60) {
+            i1 = randInt(0, n - 1); i2 = randInt(0, n - 1);
+        }
+        return [i1, i2];
+    };
+
+    const mkDiff = () => {
+        const [i1, i2] = pickPair();
+        const highIdx = items[i1].val > items[i2].val ? i1 : i2;
+        const lowIdx = highIdx === i1 ? i2 : i1;
+        const high = items[highIdx], low = items[lowIdx];
+        const answer = high.val - low.val;
+        return barPart('⚖️ Jämför två staplar',
+            `Hur många fler valde ${high.label.toLowerCase()} (${high.icon}) än ${low.label.toLowerCase()} (${low.icon})?`,
+            answer,
+            [`<p><strong>Steg 1:</strong> Läs av båda staplarna: <strong>${high.label} = ${high.val}</strong> och <strong>${low.label} = ${low.val}</strong>:</p>
+              ${renderBarChartSVG(theme.title, items, [highIdx, lowIdx], true)}`,
+             `<p><strong>Steg 2:</strong> Räkna ut skillnaden mellan dem:</p>
+              <div class="my-2 flex items-center justify-center gap-2 font-display font-bold text-base">
+                 <span>${high.val} − ${low.val}</span>
+                 <span class="hint-arrow-nudge text-purple-600">➔</span>
+                 <span class="px-4 py-1 rounded-2xl bg-purple-100 border-2 border-purple-400 text-purple-950">${answer} fler</span>
+              </div>`],
+            theme, items);
+    };
+
+    const mkSumPair = () => {
+        const [i1, i2] = pickPair(false);
+        const a = items[i1], b = items[i2];
+        const answer = a.val + b.val;
+        return barPart('➕ Lägg ihop två staplar',
+            `Hur många valde ${a.label.toLowerCase()} (${a.icon}) och ${b.label.toLowerCase()} (${b.icon}) tillsammans?`,
+            answer,
+            [`<p><strong>Steg 1:</strong> Läs av båda staplarna: <strong>${a.label} = ${a.val}</strong> och <strong>${b.label} = ${b.val}</strong>:</p>
+              ${renderBarChartSVG(theme.title, items, [i1, i2], true)}`,
+             `<p><strong>Steg 2:</strong> Lägg ihop dem — "tillsammans" betyder nästan alltid addition:</p>
+              <div class="my-2 flex items-center justify-center gap-2 font-display font-bold text-base">
+                 <span>${a.val} + ${b.val}</span>
+                 <span class="hint-arrow-nudge text-purple-600">➔</span>
+                 <span class="px-4 py-1 rounded-2xl bg-purple-100 border-2 border-purple-400 text-purple-950">${answer} totalt</span>
+              </div>`],
+            theme, items);
+    };
+
+    const mkTotal = () => {
+        const answer = items.reduce((sum, it) => sum + it.val, 0);
+        return barPart('➕ Totalen i diagrammet',
+            'Hur många svarade totalt i hela undersökningen?',
+            answer,
+            [`<p>Läs av alla fyra staplarna: <strong>${items.map(i => `${i.label} (${i.val})`).join(', ')}</strong>.</p>`,
+             `<p>Lägg ihop alla staplarna:</p>
+              <div class="my-2 flex flex-wrap items-center justify-center gap-2 font-display font-bold text-base">
+                 <span>${items.map(i => i.val).join(' + ')}</span>
+                 <span class="hint-arrow-nudge text-purple-600">➔</span>
+                 <span class="px-4 py-1 rounded-2xl bg-purple-100 border-2 border-purple-400 text-purple-950">${answer} totalt</span>
+              </div>`],
+            theme, items);
+    };
+
+    const mkPairCompare = () => {
         const pair1Sum = items[0].val + items[1].val;
         const pair2Sum = items[2].val + items[3].val;
-        if (pair1Sum !== pair2Sum && Math.random() < 0.65) {
-            const firstBigger = pair1Sum > pair2Sum;
-            const bigPair = firstBigger ? [items[0], items[1]] : [items[2], items[3]];
-            const smallPair = firstBigger ? [items[2], items[3]] : [items[0], items[1]];
-            const bigSum = Math.max(pair1Sum, pair2Sum);
-            const smallSum = Math.min(pair1Sum, pair2Sum);
-            answer = bigSum - smallSum;
-            badge = '🚀 Tvåsteg • Jämför par av staplar';
-            qText = `Hur många fler hade ${bigPair[0].label} och ${bigPair[1].label} tillsammans än ${smallPair[0].label} och ${smallPair[1].label} tillsammans?`;
+        if (pair1Sum === pair2Sum) return null;
+        const firstBigger = pair1Sum > pair2Sum;
+        const bigPair = firstBigger ? [items[0], items[1]] : [items[2], items[3]];
+        const smallPair = firstBigger ? [items[2], items[3]] : [items[0], items[1]];
+        const bigSum = Math.max(pair1Sum, pair2Sum);
+        const smallSum = Math.min(pair1Sum, pair2Sum);
+        const answer = bigSum - smallSum;
+        return barPart('🚀 Tvåsteg • Jämför par av staplar',
+            `Hur många fler hade ${bigPair[0].label} och ${bigPair[1].label} tillsammans än ${smallPair[0].label} och ${smallPair[1].label} tillsammans?`,
+            answer,
+            [`<p><strong>Steg 1:</strong> Lägg ihop det första paret: <strong>${bigPair[0].val} + ${bigPair[1].val} = ${bigSum}</strong>.</p>`,
+             `<p><strong>Steg 2:</strong> Lägg ihop det andra paret: <strong>${smallPair[0].val} + ${smallPair[1].val} = ${smallSum}</strong>.</p>`,
+             `<p><strong>Steg 3:</strong> Räkna ut skillnaden: <strong>${bigSum} − ${smallSum} = ${answer}</strong>!</p>`],
+            theme, items);
+    };
 
-            hints = [
-                `<p><strong>Steg 1:</strong> Lägg ihop det första paret: <strong>${bigPair[0].val} + ${bigPair[1].val} = ${bigSum}</strong>.</p>`,
-                `<p><strong>Steg 2:</strong> Lägg ihop det andra paret: <strong>${smallPair[0].val} + ${smallPair[1].val} = ${smallSum}</strong>.</p>`,
-                `<p><strong>Steg 3:</strong> Räkna ut skillnaden: <strong>${bigSum} − ${smallSum} = ${answer}</strong>!</p>`
-            ];
-        } else {
-            answer = items.reduce((s, it) => s + it.val, 0);
-            badge = '➕ Totalen i diagrammet';
-            qText = 'Hur många blir det totalt om vi lägger ihop alla fyra staplarna?';
-            hints = [
-                `<p>Läs av alla fyra staplarna: <strong>${items.map(i => `${i.label} (${i.val})`).join(', ')}</strong>.</p>`,
-                `<p>Lägg ihop alla: <strong>${items.map(i => i.val).join(' + ')} = ${answer}</strong>!</p>`
-            ];
-        }
+    if (mode === 'read') {
+        const i1 = randInt(0, n - 1);
+        let i2 = randInt(0, n - 1);
+        while (i2 === i1) i2 = randInt(0, n - 1);
+        parts.push(mkRead(i1), mkRead(i2));
+        if (diff !== 'easy') parts.push(mkReadExtreme(Math.random() < 0.5));
     } else {
-        if (Math.random() < 0.65) {
-            let i1 = randInt(0, items.length - 1);
-            let i2 = randInt(0, items.length - 1);
-            while (i2 === i1 || items[i1].val === items[i2].val) {
-                i1 = randInt(0, items.length - 1);
-                i2 = randInt(0, items.length - 1);
+        parts.push(mkDiff(), mkSumPair());
+        if (diff !== 'easy') {
+            parts.push(mkTotal());
+            if (diff === 'hard') {
+                const pc = mkPairCompare();
+                if (pc) parts.push(pc);
             }
-            const highIdx = items[i1].val > items[i2].val ? i1 : i2;
-            const lowIdx = highIdx === i1 ? i2 : i1;
-            const high = items[highIdx], low = items[lowIdx];
-            answer = high.val - low.val;
-            badge = '⚖️ Jämför två staplar';
-            qText = `Hur många fler valde ${high.label.toLowerCase()} (${high.icon}) än ${low.label.toLowerCase()} (${low.icon})?`;
-
-            hints = [
-                `<p><strong>Steg 1:</strong> Läs av båda staplarna: <strong>${high.label} = ${high.val}</strong> och <strong>${low.label} = ${low.val}</strong>:</p>
-                 ${renderBarChartSVG(theme.title, items, [highIdx, lowIdx], true)}`,
-                `<p><strong>Steg 2:</strong> Räkna ut skillnaden mellan dem:</p>
-                 <div class="my-2 flex items-center justify-center gap-2 font-display font-bold text-base">
-                    <span>${high.val} − ${low.val}</span>
-                    <span class="hint-arrow-nudge text-purple-600">➔</span>
-                    <span class="px-4 py-1 rounded-2xl bg-purple-100 border-2 border-purple-400 text-purple-950">${answer} fler</span>
-                 </div>`
-            ];
-        } else {
-            answer = items.reduce((s, it) => s + it.val, 0);
-            badge = '➕ Totalen i diagrammet';
-            qText = 'Hur många svarade totalt i hela undersökningen?';
-
-            hints = [
-                `<p>Läs av alla fyra staplarna: <strong>${items.map(i => `${i.label} (${i.val})`).join(', ')}</strong>.</p>`,
-                `<p>Lägg ihop alla staplarna:</p>
-                 <div class="my-2 flex flex-wrap items-center justify-center gap-2 font-display font-bold text-base">
-                    <span>${items.map(i => i.val).join(' + ')}</span>
-                    <span class="hint-arrow-nudge text-purple-600">➔</span>
-                    <span class="px-4 py-1 rounded-2xl bg-purple-100 border-2 border-purple-400 text-purple-950">${answer} totalt</span>
-                 </div>`
-            ];
         }
     }
+    return { parts, partIdx: 0, kind: 'bar' };
+}
 
-    mountChart(badge, qText, answer, hints, renderBarChartSVG(theme.title, items));
+/* ---------- Linjediagram som uppgift ---------- */
+function buildLineTask() {
+    const diff = state.difficulty;
+    const days = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
+    const fullDay = (i) => ['måndagen', 'tisdagen', 'onsdagen', 'torsdagen', 'fredagen', 'lördagen', 'söndagen'][i];
+    const lo = diff === 'easy' ? 2 : diff === 'medium' ? -4 : -9;
+    const hi = diff === 'easy' ? 12 : diff === 'medium' ? 10 : 8;
+    let cur = randInt(Math.max(0, lo), hi - 3);
+    const points = days.map(d => {
+        cur += randInt(-4, 4);
+        cur = Math.max(lo, Math.min(hi + 4, cur));
+        return { label: d, val: cur };
+    });
+    const line = (opts = {}) => `<div class="flex justify-center">${renderLineChartSVG('Temperaturen en vecka i februari', points, opts)}</div>`;
+
+    const mkRead = (idx) => ({
+        badge: '📈 Avläs linjediagram',
+        qText: `Hur många grader var det på ${fullDay(idx)}?`,
+        answer: points[idx].val,
+        hints: [
+            `<p>Hitta <strong>${points[idx].label}</strong> längs nederkanten och följ den streckade linjen upp till punkten — läs sen av mot skalan till vänster. Den streckade noll-linjen skiljer plus från minus!</p>`,
+            `<p>Punkten för ${points[idx].label} ligger på <strong>${points[idx].val} grader</strong>!</p>`
+        ],
+        visual: line({ guideIdx: idx }),
+        extra: { kind: 'line' },
+    });
+
+    const mkDiff = () => {
+        let i1 = randInt(0, 6), i2 = randInt(0, 6), guard = 0;
+        while ((i2 === i1 || points[i1].val === points[i2].val) && guard++ < 80) { i1 = randInt(0, 6); i2 = randInt(0, 6); }
+        if (diff === 'hard') {
+            const cross = [];
+            for (let a = 0; a < 7; a++) for (let b = 0; b < 7; b++) {
+                if (a !== b && points[a].val !== points[b].val && points[a].val > 0 && points[b].val < 0) cross.push([a, b]);
+            }
+            if (cross.length && Math.random() < 0.7) [i1, i2] = cross[randInt(0, cross.length - 1)];
+        }
+        const a = points[i1], b = points[i2];
+        const warm = a.val > b.val ? a : b;
+        const cold = a.val > b.val ? b : a;
+        const answer = warm.val - cold.val;
+        const crosses = (warm.val > 0 && cold.val < 0);
+        return {
+            badge: '📈 Jämför dagar',
+            qText: `Hur många grader varmare var det på ${fullDay(days.indexOf(warm.label))} än på ${fullDay(days.indexOf(cold.label))}?`,
+            answer,
+            hints: [
+                `<p>Läs av båda punkterna: <strong>${warm.label} = ${warm.val}°</strong> och <strong>${cold.label} = ${cold.val}°</strong>.${crosses ? ' Observera att den ena ligger <strong>under</strong> noll-linjen!' : ''}</p>`,
+                crosses
+                    ? `<p>Passerar noll! Hoppa först till 0: <strong>${warm.val} + ${Math.abs(cold.val)} = ${answer}</strong> graders skillnad!</p>`
+                    : `<p>Skillnaden: <strong>${warm.val} − ${cold.val} = ${answer}</strong> grader!</p>`
+            ],
+            visual: line(),
+            extra: { kind: 'line' },
+        };
+    };
+
+    const i1 = randInt(0, 6);
+    let i2 = randInt(0, 6);
+    while (i2 === i1) i2 = randInt(0, 6);
+    const parts = [mkRead(i1), mkRead(i2)];
+    if (diff !== 'easy') parts.push(mkDiff());
+    return { parts, partIdx: 0, kind: 'line' };
+}
+
+/* ---------- Två linjer som uppgift ---------- */
+const MULTILINE_SCENARIOS = [
+    { names: ['Maria', 'Mikael'], unit: 'sidor', per: 'dag', perPlural: 'dagar', verb: 'läst', verbPres: 'läser', title: 'Läsutmaningen' },
+    { names: ['Sara', 'Ali'], unit: 'kronor', per: 'vecka', perPlural: 'veckor', verb: 'sparat', verbPres: 'sparar', title: 'Vem sparar mest?' },
+    { names: ['Elin', 'Oscar'], unit: 'meter', per: 'minut', perPlural: 'minuter', verb: 'hunnit', verbPres: 'springer', title: 'Lunchlöpet' },
+];
+
+function buildMultiLineTask() {
+    const diff = state.difficulty;
+    const sc = MULTILINE_SCENARIOS[randInt(0, MULTILINE_SCENARIOS.length - 1)];
+    const xMax = diff === 'easy' ? 4 : diff === 'medium' ? 5 : 6;
+
+    const ratePick = () => diff === 'easy'
+        ? [10, 20, 30, 40, 50][randInt(0, 4)]
+        : diff === 'medium'
+            ? [5, 10, 15, 20, 25, 30, 40][randInt(0, 6)]
+            : [5, 10, 15, 20, 25, 30, 35, 45][randInt(0, 7)];
+    let rA = ratePick(), rB = ratePick();
+    while (rB === rA) rB = ratePick();
+
+    let startA = 0, startB = 0, catchDay = null;
+    if (diff === 'hard' && Math.random() < 0.55) {
+        if (rA < rB) { const t = rA; rA = rB; rB = t; }
+        catchDay = randInt(2, 4);
+        startB = catchDay * (rA - rB);
+    }
+
+    const series = [
+        { name: sc.names[0], color: '#0284c7', rate: rA, start: startA },
+        { name: sc.names[1], color: '#e11d48', rate: rB, start: startB },
+    ];
+    const svg = (opts = {}) => `<div class="flex justify-center">${renderMultiLineSVG(
+        `${sc.title} — ${sc.unit} per ${sc.per}`, xMax, series, { ...opts, xCaption: sc.perPlural })}</div>`;
+    const valAt = (i, x) => series[i].start + series[i].rate * x;
+    const part = (badge, qText, answer, hints, guide) => ({
+        badge, qText, answer, hints, visual: svg(guide || {}), extra: { kind: 'multiline' },
+    });
+
+    const mkRead = (si) => {
+        const x = randInt(2, xMax);
+        const answer = valAt(si, x);
+        return part('📈 Avläs linjen',
+            `Hur många ${sc.unit} har ${series[si].name} ${sc.verb} efter ${x} ${sc.perPlural}?`,
+            answer,
+            [`<p>Hitta <strong>${x}</strong> på den vågräta axeln (${sc.perPlural}) och följ linjen rakt upp tills du möter <strong>${series[si].name}s</strong> linje. Titta i legenden vilken färg som är ${series[si].name}!</p>${svg({ guideX: x, guideSeries: si })}`,
+             `<p>Följ sen den streckade linjen rakt ut till vänster och läs av siffran: <strong>${answer} ${sc.unit}</strong>!</p>`],
+            { guideX: x, guideSeries: si });
+    };
+
+    const mkRate = () => {
+        const si = randInt(0, 1);
+        const answer = series[si].rate;
+        return part('📈 Hur brant är linjen?',
+            `Hur många ${sc.unit} ${sc.verbPres} ${series[si].name} varje ${sc.per}?`,
+            answer,
+            [`<p>Titta hur mycket linjen stiger på <strong>en enda ${sc.per}</strong>! Välj två prickar som ligger en ${sc.per} isär — t.ex. vid 0 och 1.</p>
+              <p>Vid ${sc.per} 0 är ${series[si].name} på <strong>${valAt(si, 0)}</strong> och vid ${sc.per} 1 på <strong>${valAt(si, 1)}</strong> ${sc.unit}.</p>`,
+             `<p>Ökningen per ${sc.per}: <strong>${valAt(si, 1)} − ${valAt(si, 0)} = ${answer}</strong> ${sc.unit}!
+              Ju brantare linje, desto snabbare ${sc.verbPres} man — det är därför den som ${sc.verbPres} mest varje ${sc.per} har den linje som lutar mest.</p>`],
+            {});
+    };
+
+    const mkDiff = () => {
+        const x = randInt(3, xMax);
+        const [fast, slow] = rA > rB ? [0, 1] : [1, 0];
+        const answer = valAt(fast, x) - valAt(slow, x);
+        return part('⚖️ Jämför linjerna',
+            `Hur många fler ${sc.unit} har ${series[fast].name} ${sc.verb} än ${series[slow].name} efter ${x} ${sc.perPlural}?`,
+            answer,
+            [`<p>Läs av båda linjerna vid <strong>${x} ${sc.perPlural}</strong>: ${series[fast].name} har ${sc.verb} <strong>${valAt(fast, x)}</strong> och ${series[slow].name} <strong>${valAt(slow, x)}</strong> ${sc.unit}.</p>${svg({ guideX: x, guideSeries: fast })}`,
+             `<p>Räkna ut skillnaden: <strong>${valAt(fast, x)} − ${valAt(slow, x)} = ${answer}</strong>!</p>
+              <p class="mt-1 text-sky-800">Knep: du kan också bara mäta <strong>mellanrummet</strong> mellan linjerna vid ${x} ${sc.perPlural} — det växer ju hela tiden!</p>`],
+            { guideX: x, guideSeries: fast });
+    };
+
+    const mkInverse = () => {
+        const si = randInt(0, 1);
+        const x = randInt(2, xMax);
+        const target = valAt(si, x);
+        return part('🔄 Läs baklänges',
+            `Efter hur många ${sc.perPlural} har ${series[si].name} ${sc.verb} ${target} ${sc.unit}?`,
+            x,
+            [`<p>Börja på den <strong>lodräta</strong> axeln den här gången! Hitta <strong>${target}</strong> där, följ linjen åt höger tills du träffar ${series[si].name}s linje — och läs sen av rakt <strong>neråt</strong>.</p>${svg({ guideX: x, guideSeries: si })}`,
+             `<p>Punkten ligger rakt ovanför <strong>${x}</strong> på ${sc.perPlural}-axeln — alltså efter <strong>${x} ${sc.perPlural}</strong>!</p>`],
+            { guideX: x, guideSeries: si });
+    };
+
+    const mkCatchup = () => part('🏁 Hunnit ifatt!',
+        `${series[1].name} börjar med ett försprång på ${startB} ${sc.unit}, men ${series[0].name} ${sc.verbPres} snabbare! Efter hur många ${sc.perPlural} har ${series[0].name} hunnit ifatt ${series[1].name} — alltså när linjerna korsar varandra?`,
+        catchDay,
+        [`<p>Där linjerna <strong>korsar varandra</strong> har båda ${sc.verb} exakt lika många ${sc.unit}. Följ linjerna och leta efter korsningen!</p>${svg({ guideX: catchDay, guideSeries: 0 })}`,
+         `<p>Vid ${catchDay} ${sc.perPlural} har båda nått <strong>${rA * catchDay}</strong> ${sc.unit} — där korsar linjerna! Svaret är <strong>${catchDay} ${sc.perPlural}</strong>.
+          Testa själv: ${series[0].name} ${sc.verbPres} ${rA} × ${catchDay} = ${rA * catchDay}, och ${series[1].name}: ${startB} + ${rB} × ${catchDay} = ${startB + rB * catchDay}.</p>`],
+        { guideX: catchDay, guideSeries: 0 });
+
+    let parts;
+    if (diff === 'easy') {
+        parts = [mkRead(0), mkRead(1)]; // en avläsning per linje — lär legenden!
+    } else if (diff === 'medium') {
+        parts = [mkRead(randInt(0, 1)), mkRate(), mkDiff()];
+    } else {
+        parts = [mkRead(randInt(0, 1)), mkRate(), mkDiff(), catchDay ? mkCatchup() : mkInverse()];
+    }
+    return { parts, partIdx: 0, kind: 'multiline' };
+}
+
+/* ---------- Montering av deluppgifter + uppgiftsprogress ---------- */
+function mountChartPart() {
+    const task = state.chartTask;
+    const part = task.parts[task.partIdx];
+    mountChart(part.badge, part.qText, part.answer, part.hints, part.visual, part.extra);
+    renderChartProgress();
+}
+
+function renderChartProgress() {
+    const el = document.getElementById('chart-task-progress');
+    if (!el) return;
+    const task = state.chartTask;
+    if (!task || task.parts.length < 2) {
+        el.classList.add('hidden');
+        el.innerHTML = '';
+        return;
+    }
+    el.classList.remove('hidden');
+    const taskNum = Math.min((state.chartPassDone || 0) + 1, PASS_LENGTH);
+    const chips = task.parts.map((pt, i) => {
+        const letter = PART_LETTERS[i];
+        if (i < task.partIdx || task.done) {
+            return `<span class="w-7 h-7 rounded-full bg-emerald-500 text-white font-display font-bold text-sm flex items-center justify-center" title="Del ${letter}) — klar!">✓</span>`;
+        }
+        if (i === task.partIdx) {
+            return `<span class="w-7 h-7 rounded-full bg-purple-600 text-white font-display font-bold text-sm flex items-center justify-center ring-2 ring-purple-300" title="Del ${letter}) — nu">${letter}</span>`;
+        }
+        return `<span class="w-7 h-7 rounded-full bg-white border-2 border-slate-300 text-slate-400 font-display font-bold text-sm flex items-center justify-center" title="Del ${letter})">${letter}</span>`;
+    }).join('');
+    el.innerHTML = `
+        <span class="text-xs font-extrabold text-purple-800 bg-purple-50 border border-purple-200 rounded-full px-2.5 py-1 mr-1">Uppgift ${taskNum} av ${PASS_LENGTH}</span>
+        ${chips}`;
+}
+
+// Nästa-knappen: vidare i uppgiften om det finns delar kvar,
+// annars ny uppgift (och nytt pass när passet är avklarat).
+export function chartNext() {
+    playSound('click');
+    const task = state.chartTask;
+    if (task && task.partIdx < task.parts.length - 1) {
+        task.partIdx++;
+        document.getElementById('chart-feedback').classList.add('hidden');
+        document.getElementById('chart-next-wrap').classList.add('hidden');
+        mountChartPart();
+        return;
+    }
+    if ((state.chartPassDone || 0) >= PASS_LENGTH) state.chartPassDone = 0;
+    generateChartQuestion();
 }
 
 function mountChart(badge, qText, answer, hints, visualHTML, extra) {
     state.currentChart = { answer, ...(extra || {}) };
+    // dölj uppgiftschipsen — mountChartPart visar dem igen direkt efter
+    // om uppgiften faktiskt har flera delar (legacy-vägarna pie/prop
+    // går hit direkt och ska aldrig se chips från en tidigare uppgift)
+    const prog = document.getElementById('chart-task-progress');
+    if (prog) { prog.classList.add('hidden'); prog.innerHTML = ''; }
     document.getElementById('chart-mode-badge').textContent = badge;
     document.getElementById('chart-question-text').textContent = qText;
     document.getElementById('chart-visual-container').innerHTML = visualHTML;
@@ -204,6 +490,7 @@ const PIE_THEMES = [
 ];
 // uppdelningar av helheten i bråkdelssektorer: [täljare, gemensam nämnare] per sektor
 function genPieChart() {
+    state.chartTask = null;
     const diff = state.difficulty;
     // välj partition: lista av bråk-delpunkter i åttondelar/fjärdedelar
     const parts = diff === 'easy'
@@ -262,165 +549,7 @@ function genPieChart() {
     mountChart(badge, qText, answer, hints, pieVisual());
 }
 
-/* ---------- Linjediagram: temperatur över veckan ---------- */
-function genLineChart() {
-    const diff = state.difficulty;
-    const days = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
-    // generera en rimlig temperaturkurva
-    const lo = diff === 'easy' ? 2 : diff === 'medium' ? -4 : -9;
-    const hi = diff === 'easy' ? 12 : diff === 'medium' ? 10 : 8;
-    let cur = randInt(Math.max(0, lo), hi - 3);
-    const points = days.map(d => {
-        cur += randInt(-4, 4);
-        cur = Math.max(lo, Math.min(hi + 4, cur));
-        return { label: d, val: cur };
-    });
-    // frågetyper: avläs dag, eller skillnad mellan två dagar
-    const isDiff = Math.random() < (diff === 'easy' ? 0.35 : 0.6);
-    let answer, qText, hints, badge, guideIdx;
-    if (!isDiff) {
-        const idx = randInt(0, 6);
-        answer = points[idx].val;
-        guideIdx = idx;
-        badge = '📈 Avläs linjediagram';
-        qText = `Hur många grader var det på ${['måndagen', 'tisdagen', 'onsdagen', 'torsdagen', 'fredagen', 'lördagen', 'söndagen'][idx]}?`;
-        hints = [
-            `<p>Hitta <strong>${points[idx].label}</strong> längs nederkanten och följ den streckade linjen upp till punkten — läs sen av mot skalan till vänster. Den streckade noll-linjen skiljer plus från minus!</p>`,
-            `<p>Punkten för ${points[idx].label} ligger på <strong>${answer} grader</strong>!</p>`
-        ];
-    } else {
-        let i1 = randInt(0, 6), i2 = randInt(0, 6);
-        while (i2 === i1 || points[i1].val === points[i2].val) { i1 = randInt(0, 6); i2 = randInt(0, 6); }
-        const a = points[i1], b = points[i2];
-        const warm = a.val > b.val ? a : b;
-        const cold = a.val > b.val ? b : a;
-        answer = warm.val - cold.val;
-        const crosses = (warm.val > 0 && cold.val < 0);
-        badge = '📈 Jämför dagar';
-        qText = `Hur många grader varmare var det på ${fullDay(days.indexOf(warm.label))} än på ${fullDay(days.indexOf(cold.label))}?`;
-        hints = [
-            `<p>Läs av båda punkterna: <strong>${warm.label} = ${warm.val}°</strong> och <strong>${cold.label} = ${cold.val}°</strong>.${crosses ? ' Observera att den ena ligger <strong>under</strong> noll-linjen!' : ''}</p>`,
-            crosses
-                ? `<p>Passerar noll! Hoppa först till 0: <strong>${warm.val} + ${Math.abs(cold.val)} = ${answer}</strong> graders skillnad!</p>`
-                : `<p>Skillnaden: <strong>${warm.val} − ${cold.val} = ${answer}</strong> grader!</p>`
-        ];
-        guideIdx = undefined;
-    }
-    function fullDay(i) { return ['måndagen', 'tisdagen', 'onsdagen', 'torsdagen', 'fredagen', 'lördagen', 'söndagen'][i]; }
-    const visual = `<div class="flex justify-center">${renderLineChartSVG('Temperaturen en vecka i februari', points, { guideIdx })}</div>`;
-    mountChart(badge, qText, answer, hints, visual);
-}
 
-
-/* ---------- Två linjer: vem är snabbast? ----------
-   Två personer med olika takt (sidor/dag, kr/vecka, m/min). Barnen ser lutningen
-   i grafen utan att vi använder begreppet — brantare linje = snabbare. */
-const MULTILINE_SCENARIOS = [
-    { names: ['Maria', 'Mikael'], unit: 'sidor', per: 'dag', perPlural: 'dagar', verb: 'läst', verbPres: 'läser', title: 'Läsutmaningen' },
-    { names: ['Sara', 'Ali'], unit: 'kronor', per: 'vecka', perPlural: 'veckor', verb: 'sparat', verbPres: 'sparar', title: 'Vem sparar mest?' },
-    { names: ['Elin', 'Oscar'], unit: 'meter', per: 'minut', perPlural: 'minuter', verb: 'hunnit', verbPres: 'springer', title: 'Lunchlöpet' },
-];
-
-function genMultiLineChart() {
-    const diff = state.difficulty;
-    const sc = MULTILINE_SCENARIOS[randInt(0, MULTILINE_SCENARIOS.length - 1)];
-    const xMax = diff === 'easy' ? 4 : diff === 'medium' ? 5 : 6;
-
-    // två olika takter — aldrig lika, annars finns inget att jämföra
-    const ratePick = () => diff === 'easy'
-        ? [10, 20, 30, 40, 50][randInt(0, 4)]
-        : diff === 'medium'
-            ? [5, 10, 15, 20, 25, 30, 40][randInt(0, 6)]
-            : [5, 10, 15, 20, 25, 30, 35, 45][randInt(0, 7)];
-    let rA = ratePick(), rB = ratePick();
-    while (rB === rA) rB = ratePick();
-
-    // på Utmaning: den långsammare får ett försprång — linjerna korsas!
-    let startA = 0, startB = 0, catchDay = null;
-    if (diff === 'hard' && Math.random() < 0.55) {
-        // se till att A är snabbare och mötet landar på en heltalsdag
-        if (rA < rB) { const t = rA; rA = rB; rB = t; }
-        catchDay = randInt(2, 4);
-        startB = catchDay * (rA - rB); // vid catchDay: rA*catchDay = startB + rB*catchDay
-    }
-
-    const series = [
-        { name: sc.names[0], color: '#0284c7', rate: rA, start: startA },
-        { name: sc.names[1], color: '#e11d48', rate: rB, start: startB },
-    ];
-    const svg = (opts = {}) => `<div class="flex justify-center">${renderMultiLineSVG(
-        `${sc.title} — ${sc.unit} per ${sc.per}`, xMax, series, { ...opts, xCaption: sc.perPlural })}</div>`;
-
-    // välj frågetyp utifrån nivå
-    let pool;
-    if (diff === 'easy') pool = ['read', 'read'];
-    else if (diff === 'medium') pool = ['read', 'diff', 'inverse', 'rate'];
-    else pool = catchDay ? ['catchup', 'catchup', 'diff', 'rate'] : ['diff', 'inverse', 'rate'];
-    const kind = pool[randInt(0, pool.length - 1)];
-
-    let answer, qText, hints, badge, guide = {};
-
-    const valAt = (i, x) => series[i].start + series[i].rate * x;
-
-    if (kind === 'read') {
-        const si = randInt(0, 1);
-        const x = randInt(2, xMax);
-        answer = valAt(si, x);
-        badge = '📈 Avläs linjen';
-        qText = `Hur många ${sc.unit} har ${series[si].name} ${sc.verb} efter ${x} ${sc.perPlural}?`;
-        guide = { guideX: x, guideSeries: si };
-        hints = [
-            `<p>Hitta <strong>${x}</strong> på den vågräta axeln (${sc.perPlural}) och följ linjen rakt upp tills du möter <strong>${series[si].name}s</strong> linje. Titta i legenden vilken färg som är ${series[si].name}!</p>${svg({ guideX: x, guideSeries: si })}`,
-            `<p>Följ sen den streckade linjen rakt ut till vänster och läs av siffran: <strong>${answer} ${sc.unit}</strong>!</p>`
-        ];
-    } else if (kind === 'diff') {
-        const x = randInt(3, xMax);
-        const [fast, slow] = rA > rB ? [0, 1] : [1, 0];
-        answer = valAt(fast, x) - valAt(slow, x);
-        badge = '⚖️ Jämför linjerna';
-        qText = `Hur många fler ${sc.unit} har ${series[fast].name} ${sc.verb} än ${series[slow].name} efter ${x} ${sc.perPlural}?`;
-        hints = [
-            `<p>Läs av båda linjerna vid <strong>${x} ${sc.perPlural}</strong>: ${series[fast].name} har ${sc.verb} <strong>${valAt(fast, x)}</strong> och ${series[slow].name} <strong>${valAt(slow, x)}</strong> ${sc.unit}.</p>${svg({ guideX: x, guideSeries: fast })}`,
-            `<p>Räkna ut skillnaden: <strong>${valAt(fast, x)} − ${valAt(slow, x)} = ${answer}</strong>!</p>
-             <p class="mt-1 text-sky-800">Knep: du kan också bara mäta <strong>mellanrummet</strong> mellan linjerna vid ${x} ${sc.perPlural} — det växer ju hela tiden!</p>`
-        ];
-    } else if (kind === 'inverse') {
-        const si = randInt(0, 1);
-        const x = randInt(2, xMax);
-        answer = x;
-        const target = valAt(si, x);
-        badge = '🔄 Läs baklänges';
-        qText = `Efter hur många ${sc.perPlural} har ${series[si].name} ${sc.verb} ${target} ${sc.unit}?`;
-        guide = { guideX: x, guideSeries: si };
-        hints = [
-            `<p>Börja på den <strong>lodräta</strong> axeln den här gången! Hitta <strong>${target}</strong> där, följ linjen åt höger tills du träffar ${series[si].name}s linje — och läs sen av rakt <strong>neråt</strong>.</p>${svg({ guideX: x, guideSeries: si })}`,
-            `<p>Punkten ligger rakt ovanför <strong>${x}</strong> på ${sc.perPlural}-axeln — alltså efter <strong>${x} ${sc.perPlural}</strong>!</p>`
-        ];
-    } else if (kind === 'rate') {
-        const si = randInt(0, 1);
-        answer = series[si].rate;
-        badge = '📈 Hur brant är linjen?';
-        qText = `Hur många ${sc.unit} ${sc.verbPres} ${series[si].name} varje ${sc.per}?`;
-        hints = [
-            `<p>Titta hur mycket linjen stiger på <strong>en enda ${sc.per}</strong>! Välj två prickar som ligger en ${sc.per} isär — t.ex. vid 0 och 1.</p>
-             <p>Vid ${sc.per} 0 är ${series[si].name} på <strong>${valAt(si, 0)}</strong> och vid ${sc.per} 1 på <strong>${valAt(si, 1)}</strong> ${sc.unit}.</p>`,
-            `<p>Ökningen per ${sc.per}: <strong>${valAt(si, 1)} − ${valAt(si, 0)} = ${answer}</strong> ${sc.unit}!
-             Ju brantare linje, desto snabbare ${sc.verbPres} man — det är därför den som ${sc.verbPres} mest varje ${sc.per} har den linje som lutar mest.</p>`
-        ];
-    } else { // catchup
-        answer = catchDay;
-        badge = '🏁 Hunnit ifatt!';
-        qText = `${series[1].name} börjar med ett försprång på ${startB} ${sc.unit}, men ${series[0].name} ${sc.verbPres} snabbare! Efter hur många ${sc.perPlural} har ${series[0].name} hunnit ifatt ${series[1].name} — alltså när linjerna korsar varandra?`;
-        hints = [
-            `<p>Där linjerna <strong>korsar varandra</strong> har båda ${sc.verb} exakt lika många ${sc.unit}. Följ linjerna och leta efter korsningen!</p>${svg({ guideX: catchDay, guideSeries: 0 })}`,
-            `<p>Vid ${catchDay} ${sc.perPlural} har båda nått <strong>${rA * catchDay}</strong> ${sc.unit} — där korsar linjerna! Svaret är <strong>${catchDay} ${sc.perPlural}</strong>.
-             Testa själv: ${series[0].name} ${sc.verbPres} ${rA} × ${catchDay} = ${rA * catchDay}, och ${series[1].name}: ${startB} + ${rB} × ${catchDay} = ${startB + rB * catchDay}.</p>`
-        ];
-    }
-
-    const visual = svg(guide);
-    mountChart(badge, qText, answer, hints, visual, { kind: 'multiline' });
-}
 
 
 /* ---------- Proportionalitet: linje genom origo ---------- */
@@ -488,6 +617,7 @@ const PROP_SCENARIOS = [
 ];
 
 function genPropChart() {
+    state.chartTask = null;
     const diff = state.difficulty;
     const scen = PROP_SCENARIOS[randInt(0, PROP_SCENARIOS.length - 1)];
     const money = !scen.noMoney;
@@ -623,12 +753,53 @@ function buildPropDemo() {
     ] };
 }
 
+function setNextLabel(html) {
+    const btn = document.getElementById('chart-next-btn');
+    if (btn) btn.innerHTML = html;
+}
+
 export function checkChartChoice(val) {
     if (!document.getElementById('chart-next-wrap').classList.contains('hidden')) return;
     const { answer } = state.currentChart;
     if (val === answer) {
-        addReward(1);
-        showFeedback('chart-feedback', true, `🎉 Rätt avläst! Svaret är ${answer}!`);
+        const task = state.chartTask;
+        const isMulti = task && task.parts.length >= 2;
+        const isLastPart = !task || task.partIdx >= task.parts.length - 1;
+
+        if (!isLastPart) {
+            addReward(1);
+            const nextLetter = PART_LETTERS[task.partIdx + 1];
+            showFeedback('chart-feedback', true,
+                `🎉 Rätt! Del <strong>${PART_LETTERS[task.partIdx]})</strong> är klar — fortsätt på samma diagram!`);
+            setNextLabel(`Vidare till ${nextLetter}) ➔`);
+        } else if (isMulti) {
+            task.done = true;
+            renderChartProgress();
+            state.chartPassDone = (state.chartPassDone || 0) + 1;
+            if (state.chartPassDone >= PASS_LENGTH) {
+                addReward(6); // 1 för svaret + 5 passbonus — en enda stor celebering
+                showFeedback('chart-feedback', true,
+                    `🏆 <strong>PASSET KLART!</strong> Du har löst ${PASS_LENGTH} hela uppgifter! <span class="text-amber-600">+5 bonusstjärnor ⭐</span>`);
+                document.getElementById('chart-visual-container').innerHTML = `
+                    <div class="py-6 px-4 demo-pop">
+                        <div class="text-6xl mb-2">🦉🎉</div>
+                        <div class="font-display font-bold text-2xl sm:text-3xl text-purple-900 mb-1">PASSET KLART!</div>
+                        <p class="font-bold text-slate-700">${PASS_LENGTH} uppgifter avklarade — Olle är jätterstolt!<br>
+                        <span class="text-amber-600">+5 bonusstjärnor ⭐</span></p>
+                        <p class="mt-2 text-sm font-bold text-slate-500">Bra jobbat! Vill du fortsätta finns ett nytt pass — eller ta en paus, du är värd det.</p>
+                    </div>`;
+                setNextLabel('🎉 Nytt pass ➔');
+            } else {
+                addReward(3); // 1 för svaret + 2 uppgiftsbonus
+                showFeedback('chart-feedback', true,
+                    `🎉 Rätt — och <strong>hela uppgiften är klar!</strong> Alla ${task.parts.length} delar! <span class="text-amber-600">+2 bonusstjärnor ⭐</span>`);
+                setNextLabel(`Nästa uppgift ➔ <span class="text-xs opacity-80">(${state.chartPassDone} av ${PASS_LENGTH} i passet)</span>`);
+            }
+        } else {
+            addReward(1);
+            showFeedback('chart-feedback', true, `🎉 Rätt avläst! Svaret är ${answer}!`);
+            setNextLabel('Nästa diagramfråga ➔');
+        }
         document.getElementById('chart-next-wrap').classList.remove('hidden');
     } else {
         resetStreak();
