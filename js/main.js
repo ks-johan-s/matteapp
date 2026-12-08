@@ -104,7 +104,7 @@ document.addEventListener('keydown', (e) => {
         if (!document.getElementById('seq-next-wrap').classList.contains('hidden')) generateSeqQuestion();
         else if (state.inputModes.seq === 'type') checkSeqTyped();
     } else if (v === 'frac') {
-        if (!document.getElementById('frac-next-wrap').classList.contains('hidden')) generateFracQuestion();
+        if (!document.getElementById('frac-next-wrap').classList.contains('hidden')) fracNext();
         else if (state.currentFrac && state.currentFrac.type === 'twins') checkFracTwins();
         else if (state.inputModes.frac === 'type') checkFracTyped();
     } else if (v === 'algo') {
@@ -146,7 +146,7 @@ document.addEventListener('keydown', (e) => {
         if (!document.getElementById('avg-next-wrap').classList.contains('hidden')) generateAvgQuestion();
         else if (state.inputModes.avg === 'type') checkAvgTyped();
     } else if (v === 'coord') {
-        if (!document.getElementById('coord-next-wrap').classList.contains('hidden')) generateCoordQuestion();
+        if (!document.getElementById('coord-next-wrap').classList.contains('hidden')) coordNext();
         else if (state.currentCoord && state.currentCoord.mode === 'place') checkCoordPlaced();
         else if (state.inputModes.coord === 'type') checkCoordTyped();
     }

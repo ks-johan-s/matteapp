@@ -3,6 +3,7 @@ import { addReward, playSound, resetStreak, state } from '../core.js';
 import { setHintSteps } from '../hints.js';
 import { randInt, showFeedback, shuffleArray } from '../utils.js';
 import { renderBarChartSVG, renderPieChartSVG, renderLineChartSVG, renderMultiLineSVG } from '../visuals.js';
+import { PASS_LENGTH, PART_LETTERS, renderTaskProgress, taskPartCorrect, taskNext, hideTaskProgress } from '../taskflow.js';
 
 /* =============================================================
    16. MODUL 13: DIAGRAM & STATISTIK
@@ -83,8 +84,6 @@ export function generateChartQuestion() {
 // Uppgiftsläget: en uppgift = ett scenario + deluppgifter a) b) c) …
 // Pie/prop kör fortsatt enkelfrågor. Varje part bär allt som behövs
 // för att monteras; diagrammet ser identiskt ut genom hela uppgiften.
-const PASS_LENGTH = 3;
-const PART_LETTERS = ['a', 'b', 'c', 'd', 'e'];
 
 // värdena skrivs ut ovanpå staplarna bara på Lätt — där är matchningen
 // etikett↔tal själva övningen. På Medel/Utmaning ska skalan användas.
@@ -406,54 +405,19 @@ function mountChartPart() {
 }
 
 function renderChartProgress() {
-    const el = document.getElementById('chart-task-progress');
-    if (!el) return;
-    const task = state.chartTask;
-    if (!task || task.parts.length < 2) {
-        el.classList.add('hidden');
-        el.innerHTML = '';
-        return;
-    }
-    el.classList.remove('hidden');
-    const taskNum = Math.min((state.chartPassDone || 0) + 1, PASS_LENGTH);
-    const chips = task.parts.map((pt, i) => {
-        const letter = PART_LETTERS[i];
-        if (i < task.partIdx || task.done) {
-            return `<span class="w-7 h-7 rounded-full bg-emerald-500 text-white font-display font-bold text-sm flex items-center justify-center" title="Del ${letter}) — klar!">✓</span>`;
-        }
-        if (i === task.partIdx) {
-            return `<span class="w-7 h-7 rounded-full bg-purple-600 text-white font-display font-bold text-sm flex items-center justify-center ring-2 ring-purple-300" title="Del ${letter}) — nu">${letter}</span>`;
-        }
-        return `<span class="w-7 h-7 rounded-full bg-white border-2 border-slate-300 text-slate-400 font-display font-bold text-sm flex items-center justify-center" title="Del ${letter})">${letter}</span>`;
-    }).join('');
-    el.innerHTML = `
-        <span class="text-xs font-extrabold text-purple-800 bg-purple-50 border border-purple-200 rounded-full px-2.5 py-1 mr-1">Uppgift ${taskNum} av ${PASS_LENGTH}</span>
-        ${chips}`;
+    renderTaskProgress('chart', state.chartTask);
 }
 
 // Nästa-knappen: vidare i uppgiften om det finns delar kvar,
 // annars ny uppgift (och nytt pass när passet är avklarat).
 export function chartNext() {
     playSound('click');
-    const task = state.chartTask;
-    if (task && task.partIdx < task.parts.length - 1) {
-        task.partIdx++;
-        document.getElementById('chart-feedback').classList.add('hidden');
-        document.getElementById('chart-next-wrap').classList.add('hidden');
-        mountChartPart();
-        return;
-    }
-    if ((state.chartPassDone || 0) >= PASS_LENGTH) state.chartPassDone = 0;
-    generateChartQuestion();
+    if (taskNext('chart', generateChartQuestion) === 'advance') mountChartPart();
 }
 
 function mountChart(badge, qText, answer, hints, visualHTML, extra) {
     state.currentChart = { answer, ...(extra || {}) };
-    // dölj uppgiftschipsen — mountChartPart visar dem igen direkt efter
-    // om uppgiften faktiskt har flera delar (legacy-vägarna pie/prop
-    // går hit direkt och ska aldrig se chips från en tidigare uppgift)
-    const prog = document.getElementById('chart-task-progress');
-    if (prog) { prog.classList.add('hidden'); prog.innerHTML = ''; }
+    hideTaskProgress('chart'); // mountChartPart visar dem igen direkt efter vid flerdelat
     document.getElementById('chart-mode-badge').textContent = badge;
     document.getElementById('chart-question-text').textContent = qText;
     document.getElementById('chart-visual-container').innerHTML = visualHTML;
@@ -758,54 +722,11 @@ function buildPropDemo() {
     ] };
 }
 
-function setNextLabel(html) {
-    const btn = document.getElementById('chart-next-btn');
-    if (btn) btn.innerHTML = html;
-}
-
 export function checkChartChoice(val) {
     if (!document.getElementById('chart-next-wrap').classList.contains('hidden')) return;
     const { answer } = state.currentChart;
     if (val === answer) {
-        const task = state.chartTask;
-        const isMulti = task && task.parts.length >= 2;
-        const isLastPart = !task || task.partIdx >= task.parts.length - 1;
-
-        if (!isLastPart) {
-            addReward(1);
-            const nextLetter = PART_LETTERS[task.partIdx + 1];
-            showFeedback('chart-feedback', true,
-                `🎉 Rätt! Del <strong>${PART_LETTERS[task.partIdx]})</strong> är klar — fortsätt på samma diagram!`);
-            setNextLabel(`Vidare till ${nextLetter}) ➔`);
-        } else if (isMulti) {
-            task.done = true;
-            renderChartProgress();
-            state.chartPassDone = (state.chartPassDone || 0) + 1;
-            if (state.chartPassDone >= PASS_LENGTH) {
-                addReward(6); // 1 för svaret + 5 passbonus — en enda stor celebering
-                showFeedback('chart-feedback', true,
-                    `🏆 <strong>PASSET KLART!</strong> Du har löst ${PASS_LENGTH} hela uppgifter! <span class="text-amber-600">+5 bonusstjärnor ⭐</span>`);
-                document.getElementById('chart-visual-container').innerHTML = `
-                    <div class="py-6 px-4 demo-pop">
-                        <div class="text-6xl mb-2">🦉🎉</div>
-                        <div class="font-display font-bold text-2xl sm:text-3xl text-purple-900 mb-1">PASSET KLART!</div>
-                        <p class="font-bold text-slate-700">${PASS_LENGTH} uppgifter avklarade — Olle är jätterstolt!<br>
-                        <span class="text-amber-600">+5 bonusstjärnor ⭐</span></p>
-                        <p class="mt-2 text-sm font-bold text-slate-500">Bra jobbat! Vill du fortsätta finns ett nytt pass — eller ta en paus, du är värd det.</p>
-                    </div>`;
-                setNextLabel('🎉 Nytt pass ➔');
-            } else {
-                addReward(3); // 1 för svaret + 2 uppgiftsbonus
-                showFeedback('chart-feedback', true,
-                    `🎉 Rätt — och <strong>hela uppgiften är klar!</strong> Alla ${task.parts.length} delar! <span class="text-amber-600">+2 bonusstjärnor ⭐</span>`);
-                setNextLabel(`Nästa uppgift ➔ <span class="text-xs opacity-80">(${state.chartPassDone} av ${PASS_LENGTH} i passet)</span>`);
-            }
-        } else {
-            addReward(1);
-            showFeedback('chart-feedback', true, `🎉 Rätt avläst! Svaret är ${answer}!`);
-            setNextLabel('Nästa diagramfråga ➔');
-        }
-        document.getElementById('chart-next-wrap').classList.remove('hidden');
+        taskPartCorrect('chart', state.chartTask, `🎉 Rätt avläst! Svaret är ${answer}!`);
     } else {
         resetStreak();
         const trapMsg = state.currentChart.trapFeedback && state.currentChart.trapFeedback[val];

@@ -1020,6 +1020,7 @@
             </div>
 
             <div class="bg-white rounded-3xl p-5 sm:p-8 border-3 border-pink-300 shadow-md text-center">
+                <div id="frac-task-progress" class="hidden flex flex-wrap items-center justify-center gap-1.5 mb-2"></div>
                 <span id="frac-mode-badge" class="inline-block px-3.5 py-1 rounded-full bg-pink-100 text-pink-900 text-xs font-extrabold mb-2">🍕 Bråkform</span>
                 <h2 id="frac-question-text" class="font-display font-bold text-2xl sm:text-3xl text-slate-900 my-2">Hur stor del är färgad?</h2>
 
@@ -1053,7 +1054,7 @@
                 <div id="frac-feedback" class="hidden mt-5 p-3.5 rounded-2xl font-extrabold text-base max-w-xl mx-auto"></div>
 
                 <div id="frac-next-wrap" class="hidden mt-4">
-                    <button onclick="generateFracQuestion()" class="btn-3d bg-gradient-to-r from-pink-500 to-rose-600 text-white font-display font-bold text-lg px-7 py-3 rounded-2xl">Nästa bråkuppgift ➔</button>
+                    <button id="frac-next-btn" onclick="fracNext()" class="btn-3d bg-gradient-to-r from-pink-500 to-rose-600 text-white font-display font-bold text-lg px-7 py-3 rounded-2xl">Nästa bråkuppgift ➔</button>
                 </div>
 
                 <div class="flex justify-end mt-5">
@@ -1899,6 +1900,7 @@
             </div>
 
             <div class="bg-white rounded-3xl p-5 sm:p-8 border-3 border-sky-300 shadow-md text-center">
+                <div id="coord-task-progress" class="hidden flex flex-wrap items-center justify-center gap-1.5 mb-2"></div>
                 <span id="coord-mode-badge" class="inline-block px-3.5 py-1 rounded-full bg-sky-100 text-sky-900 text-xs font-extrabold mb-2">📍 Läs av punkten</span>
                 <h2 id="coord-question-text" class="font-display font-bold text-2xl sm:text-3xl text-slate-900 my-2">Vilka koordinater har punkten?</h2>
 
@@ -1922,7 +1924,7 @@
                 <div id="coord-feedback" class="hidden mt-5 p-3.5 rounded-2xl font-extrabold text-base max-w-xl mx-auto"></div>
 
                 <div id="coord-next-wrap" class="hidden mt-4">
-                    <button onclick="generateCoordQuestion()" class="btn-3d bg-gradient-to-r from-sky-600 to-blue-600 text-white font-display font-bold text-lg px-7 py-3 rounded-2xl">Nästa punkt ➔</button>
+                    <button id="coord-next-btn" onclick="coordNext()" class="btn-3d bg-gradient-to-r from-sky-600 to-blue-600 text-white font-display font-bold text-lg px-7 py-3 rounded-2xl">Nästa punkt ➔</button>
                 </div>
 
                 <div class="flex justify-end mt-5">

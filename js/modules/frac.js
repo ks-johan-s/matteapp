@@ -2,6 +2,7 @@
 import { addReward, playSound, resetStreak, state } from '../core.js';
 import { setHintSteps } from '../hints.js';
 import { formatFractionHTML, formatMixedHTML, randInt, showFeedback, shuffleArray } from '../utils.js';
+import { renderTaskProgress, taskPartCorrect, taskNext, hideTaskProgress } from '../taskflow.js';
 import { renderPizzaSVG, divStackHTML, ROUND_TREATS } from '../visuals.js';
 
 export function setFracSubMode(mode) {
@@ -17,6 +18,8 @@ export function setFracSubMode(mode) {
 }
 
 export function generateFracQuestion() {
+    state.fracTask = null;
+    hideTaskProgress('frac');
     document.getElementById('frac-feedback').classList.add('hidden');
     document.getElementById('frac-next-wrap').classList.add('hidden');
     document.getElementById('frac-twins-btn-wrap').classList.add('hidden');
@@ -93,50 +96,60 @@ export function generateFracQuestion() {
             : (state.difficulty === 'medium' ? [3, 4, 5, 6, 8] : [5, 6, 8, 9, 10, 12]);
         const den = dens[randInt(0, dens.length - 1)];
         const num = randInt(state.difficulty === 'hard' ? 2 : 1, den - 1);
-        state.currentFrac = { type: 'frac', num, den };
-
-        document.getElementById('frac-mode-badge').textContent = '🍕 Bråkform';
         const treatKeys = Object.keys(ROUND_TREATS);
         const treat = treatKeys[randInt(0, treatKeys.length - 1)];
-        state.currentFrac.treat = treat;
-        document.getElementById('frac-question-text').textContent = `Hur stor del av ${ROUND_TREATS[treat].name} är färgad?`;
-        visEl.innerHTML = renderPizzaSVG(den, Array.from({ length: num }, (_, i) => i), false, '', 165, null, treat);
+        const treatName = ROUND_TREATS[treat].name;
 
-        const miniFrac = (label, fracCls) => `<div class="my-1.5 flex items-center justify-center gap-3">
+        // Uppgiften: SAMMA bakelse hela vägen — först avläsning, sen
+        // komplementet (delarna summerar till en hel!), sist en
+        // hypotetisk fördjupning.
+        const pizza = renderPizzaSVG(den, Array.from({ length: num }, (_, i) => i), false, '', 165, null, treat);
+        const miniFrac = (label, fracCls, ansN, ansD) => `<div class="my-1.5 flex items-center justify-center gap-3">
             ${renderPizzaSVG(den, label === 'den' ? Array.from({ length: den }, (_, i) => i) : Array.from({ length: num }, (_, i) => i), false, '', 90)}
             <div class="text-left">
-                <div class="stacked-frac"><span class="stacked-frac-num ${fracCls === 'num' ? 'text-rose-600' : 'text-slate-400'}">${num}</span><span class="stacked-frac-den ${fracCls === 'den' ? 'text-sky-700' : 'text-slate-400'}">${den}</span></div>
-                <div class="text-[10px] font-extrabold text-slate-500 mt-1">${label === 'den' ? `nämnaren = ${den} bitar totalt` : `täljaren = ${num} färgade`}</div>
+                <div class="stacked-frac"><span class="stacked-frac-num ${fracCls === 'num' ? 'text-rose-600' : 'text-slate-400'}">${ansN}</span><span class="stacked-frac-den ${fracCls === 'den' ? 'text-sky-700' : 'text-slate-400'}">${ansD}</span></div>
+                <div class="text-[10px] font-extrabold text-slate-500 mt-1">${label === 'den' ? `nämnaren = ${ansD} bitar totalt` : `täljaren = ${ansN} bitar`}</div>
             </div>
         </div>`;
-        setHintSteps('frac', [
-            `<p>Räkna hur många bitar pizzan är delad i totalt: <strong>${den} bitar</strong> (det är <strong class="text-sky-700">nämnaren</strong> där nere).</p>` + miniFrac('den', 'den'),
-            `<p>Räkna hur många bitar som är färgade: <strong>${num} bitar</strong> (det är <strong class="text-rose-600">täljaren</strong> där uppe) ➔ ${formatFractionHTML(num, den)}!</p>` + miniFrac('num', 'num')
-        ]);
 
-        if (state.inputModes.frac === 'choice') {
-            optsEl.classList.remove('hidden');
-            typeEl.classList.add('hidden');
-            const choices = [{ n: num, d: den }];
-            while (choices.length < 4) {
-                const cd = dens[randInt(0, dens.length - 1)];
-                const cn = randInt(1, cd);
-                if (!choices.some(c => c.n === cn && c.d === cd)) choices.push({ n: cn, d: cd });
-            }
-            const shuffled = shuffleArray(choices);
-            state.currentFrac.choices = shuffled;
-            optsEl.innerHTML = shuffled.map((c, idx) => `
-                <button onclick="checkFracChoice(${idx})" class="btn-3d bg-white hover:bg-pink-50 border-3 border-pink-300 rounded-2xl py-3.5 font-display font-bold text-2xl text-slate-900">
-                    ${formatFractionHTML(c.n, c.d)}
-                </button>
-            `).join('');
-        } else {
-            optsEl.classList.add('hidden');
-            typeEl.classList.remove('hidden');
-            document.getElementById('frac-input-num').value = '';
-            document.getElementById('frac-input-den').value = '';
-            document.getElementById('frac-input-num').focus();
+        const parts = [
+            {
+                qText: `Hur stor del av ${treatName} är färgad?`,
+                answer: { n: num, d: den },
+                hints: [
+                    `<p>Räkna hur många bitar pizzan är delad i totalt: <strong>${den} bitar</strong> (det är <strong class="text-sky-700">nämnaren</strong> där nere).</p>` + miniFrac('den', 'den', num, den),
+                    `<p>Räkna hur många bitar som är färgade: <strong>${num} bitar</strong> (det är <strong class="text-rose-600">täljaren</strong> där uppe) ➔ ${formatFractionHTML(num, den)}!</p>` + miniFrac('num', 'num', num, den)
+                ],
+            },
+            {
+                qText: `Hur stor del av ${treatName} är INTE färgad?`,
+                answer: { n: den - num, d: den },
+                hints: [
+                    `<p>Samma pizza — men nu räknar vi de <strong>ofärgade</strong> bitarna istället! Nämnaren är densamma: <strong>${den} bitar</strong> totalt.</p>`,
+                    `<p>Räkna de ofärgade bitarna: <strong>${den} − ${num} = ${den - num} bitar</strong> ➔ ${formatFractionHTML(den - num, den)}. Notera: den färgade delen + den ofärgade delen = en hel pizza!</p>` + miniFrac('num', 'num', den - num, den)
+                ],
+            },
+        ];
+        if (state.difficulty !== 'easy') {
+            const more = num + 1;
+            const isWhole = more === den;
+            parts.push({
+                qText: isWhole
+                    ? `Tänk att den sista ofärgade biten färgläggs — hur stor del är färgad då?`
+                    : `Tänk att EN bit till färgläggs — hur stor del av ${treatName} är färgad då?`,
+                answer: { n: more, d: den },
+                hints: [
+                    `<p>Pizzan ändras inte riktigt — men <strong>tänk</strong> att en ofärgad bit till blir färgad. Nämnaren är fortfarande <strong>${den}</strong>.</p>`,
+                    isWhole
+                        ? `<p>${num} färgade + 1 till = <strong>${den} av ${den}</strong> — HELA pizzan! När täljaren och nämnaren är lika är det en hel ➔ ${formatFractionHTML(den, den)}!</p>`
+                        : `<p>${num} färgade + 1 till = <strong>${more} färgade bitar</strong> ➔ ${formatFractionHTML(more, den)}!</p>` + miniFrac('num', 'num', more, den)
+                ],
+            });
         }
+
+        state.fracTask = { parts, partIdx: 0, kind: 'frac-read', num, den, treat, pizza };
+        mountFracPart();
+        return;
     } else if (mode === 'mixed') {
         const whole = randInt(state.difficulty === 'hard' ? 2 : 1, state.difficulty === 'easy' ? 2 : 4);
         const den = state.difficulty === 'hard'
@@ -483,6 +496,67 @@ export function generateFracQuestion() {
     }
 }
 
+// Monterar aktuell del av bråkuppgiften. Pizzan är densamma i alla
+// delar — bara frågan, svaret och hinten byts. state.currentFrac.num/den
+// sätts till DELENS facit så att checkFracChoice/checkFracTyped fungerar
+// oförändrade.
+function mountFracPart() {
+    const task = state.fracTask;
+    const part = task.parts[task.partIdx];
+    state.currentFrac = { type: 'frac', num: part.answer.n, den: part.answer.d, treat: task.treat };
+
+    const optsEl = document.getElementById('frac-options');
+    const typeEl = document.getElementById('frac-type-wrap');
+    document.getElementById('frac-mode-badge').textContent = '🍕 Bråkform';
+    document.getElementById('frac-question-text').textContent = part.qText;
+    document.getElementById('frac-visual-container').innerHTML = task.pizza;
+    setHintSteps('frac', part.hints);
+
+    if (state.inputModes.frac === 'choice') {
+        optsEl.classList.remove('hidden');
+        typeEl.classList.add('hidden');
+        const den = task.den;
+        const dens = state.difficulty === 'easy' ? [2, 3, 4] : (state.difficulty === 'medium' ? [3, 4, 5, 6, 8] : [5, 6, 8, 9, 10, 12]);
+        const choices = [{ n: part.answer.n, d: part.answer.d }];
+        // smarta distraktorer först: täljaren från "syskonfrågan" (den som
+        // nyss frågades) och den inverterade — vanligaste tankefelen
+        const siblings = [
+            { n: task.num, d: den },           // den färgade delen
+            { n: den - task.num, d: den },     // den ofärgade delen
+            { n: part.answer.d, d: part.answer.n }, // inverterad
+        ];
+        for (const sib of siblings) {
+            if (choices.length >= 4) break;
+            if (sib.n >= 1 && sib.n <= sib.d + 1 && !choices.some(c => c.n === sib.n && c.d === sib.d)) choices.push(sib);
+        }
+        let guard = 0;
+        while (choices.length < 4 && guard++ < 100) {
+            const cd = dens[randInt(0, dens.length - 1)];
+            const cn = randInt(1, cd);
+            if (!choices.some(c => c.n === cn && c.d === cd)) choices.push({ n: cn, d: cd });
+        }
+        const shuffled = shuffleArray(choices);
+        state.currentFrac.choices = shuffled;
+        optsEl.innerHTML = shuffled.map((c, idx) => `
+            <button onclick="checkFracChoice(${idx})" class="btn-3d bg-white hover:bg-pink-50 border-3 border-pink-300 rounded-2xl py-3.5 font-display font-bold text-2xl text-slate-900">
+                ${formatFractionHTML(c.n, c.d)}
+            </button>
+        `).join('');
+    } else {
+        optsEl.classList.add('hidden');
+        typeEl.classList.remove('hidden');
+        document.getElementById('frac-input-num').value = '';
+        document.getElementById('frac-input-den').value = '';
+        document.getElementById('frac-input-num').focus();
+    }
+    renderTaskProgress('frac', task);
+}
+
+export function fracNext() {
+    playSound('click');
+    if (taskNext('frac', generateFracQuestion) === 'advance') mountFracPart();
+}
+
 export function toggleTwinSlice(idx) {
     if (!document.getElementById('frac-next-wrap').classList.contains('hidden')) return;
     playSound('click');
@@ -518,9 +592,13 @@ export function checkFracChoice(idx) {
     else if (cur.type === 'arith') ok = picked.n === cur.ansNum && picked.d === cur.ansDen;
 
     if (ok) {
-        addReward(1);
-        showFeedback('frac-feedback', true, '🎉 Helt rätt! Snyggt avläst!');
-        document.getElementById('frac-next-wrap').classList.remove('hidden');
+        if (cur.type === 'frac' && state.fracTask) {
+            taskPartCorrect('frac', state.fracTask, '🎉 Helt rätt! Snyggt avläst!');
+        } else {
+            addReward(1);
+            showFeedback('frac-feedback', true, '🎉 Helt rätt! Snyggt avläst!');
+            document.getElementById('frac-next-wrap').classList.remove('hidden');
+        }
     } else {
         resetStreak();
         const trapMsg = cur.trapFeedback && cur.trapFeedback[picked];
@@ -535,9 +613,13 @@ export function checkFracTyped() {
         const n = parseInt(document.getElementById('frac-input-num').value, 10);
         const d = parseInt(document.getElementById('frac-input-den').value, 10);
         if (n === cur.num && d === cur.den) {
-            addReward(2);
-            showFeedback('frac-feedback', true, `🎉 Rätt! ${formatFractionHTML(cur.num, cur.den)} stämmer!`);
-            document.getElementById('frac-next-wrap').classList.remove('hidden');
+            if (state.fracTask) {
+                taskPartCorrect('frac', state.fracTask, `🎉 Rätt! ${formatFractionHTML(cur.num, cur.den)} stämmer!`);
+            } else {
+                addReward(2);
+                showFeedback('frac-feedback', true, `🎉 Rätt! ${formatFractionHTML(cur.num, cur.den)} stämmer!`);
+                document.getElementById('frac-next-wrap').classList.remove('hidden');
+            }
         } else {
             resetStreak();
             showFeedback('frac-feedback', false, '🤔 Kolla täljaren där uppe och nämnaren där nere!');

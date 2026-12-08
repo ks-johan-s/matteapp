@@ -1,9 +1,10 @@
 // js/modules/coord.js — Koordinatsystem: läs av och placera punkter.
 // Första kvadranten på Lätt/Medel, alla fyra kvadranterna på Utmaning.
 // Minnesgreppet i hintarna: "först korridoren (x), sen hissen (y)".
-import { addReward, playSound, resetStreak, state } from '../core.js';
+import { playSound, resetStreak, state } from '../core.js';
 import { setHintSteps } from '../hints.js';
 import { randInt, showFeedback, shuffleArray } from '../utils.js';
+import { renderTaskProgress, taskPartCorrect, taskNext, hideTaskProgress } from '../taskflow.js';
 
 function coordRanges() {
     const d = state.difficulty;
@@ -117,16 +118,151 @@ export function generateCoordQuestion() {
 
     let mode = state.coordSubMode || 'read';
     if (mode === 'mix') mode = Math.random() < 0.5 ? 'read' : 'place';
+    state.coordTask = mode === 'read' ? buildCoordReadTask() : buildCoordPlaceTask();
+    mountCoordPart();
+}
 
+/* ---------- Uppgiftsbyggare ----------
+   Avläsning: flera bokstavspunkter i SAMMA rutnät — eleven läser av
+   dem en i taget, och sista delen (Medel/Utmaning) är en tvåstegsfråga:
+   hitta punkten som ligger högst upp/längst till höger och läs av den.
+   Placering: punkterna placeras en i taget och rätt placerade prickar
+   stannar kvar i grönt — rutnätet fylls på under uppgiftens gång. */
+
+function distinctPoints(r, n) {
+    const pts = [];
+    let guard = 0;
+    while (pts.length < n && guard++ < 200) {
+        const p = randomLatticePoint(r);
+        if (!pts.some(q => q.x === p.x && q.y === p.y)) pts.push(p);
+    }
+    return pts;
+}
+
+function readHints(r, pt, label) {
+    const grid = (opts = {}) => coordGridSVG({ ...r, ...opts });
+    return [
+        `<p>Börja alltid med <strong>x</strong>! Tänk: <strong>först korridoren, sen hissen</strong> — gå längs marken (x-axeln) tills du står rakt under punkt ${label}. Vilket tal står du på då?</p>
+         <div class="flex justify-center">${grid({ guides: { x: pt.x, y: pt.y } })}</div>`,
+        `<p>Nu hissen! Titta vågrätt ut mot y-axeln. De streckade linjerna visar vägen:</p>
+         <div class="flex justify-center">${grid({ guides: { x: pt.x, y: pt.y } })}</div>`,
+        `<p>x-koordinaten är <strong>${pt.x}</strong> och y-koordinaten är <strong>${pt.y}</strong> — punkt ${label} är <strong>${fmtPt(pt.x, pt.y)}</strong>. Kom ihåg: x kommer alltid före y, i bokstavsordning!</p>`
+    ];
+}
+
+function buildCoordReadTask() {
+    const diff = state.difficulty;
     const r = coordRanges();
-    const pt = randomLatticePoint(r);
-    state.currentCoord = { mode, answer: { x: pt.x, y: pt.y }, range: r, placed: null };
+    const neg = r.minX < 0;
+    const nPts = diff === 'easy' ? 2 : 3;
+    const pts = distinctPoints(r, nPts);
+    const labels = ['A', 'B', 'C'];
+    const points = pts.map((p, i) => ({ ...p, label: labels[i] }));
+    const grid = () => coordGridSVG({ ...r, points });
 
-    if (mode === 'read') genCoordRead(r, pt);
-    else genCoordPlace(r, pt);
+    const mkRead = (i) => ({
+        mode: 'read',
+        badge: neg ? '📍 Läs av punkten — alla kvadranter' : '📍 Läs av punkten',
+        qText: `Vilka koordinater har punkt ${labels[i]}?`,
+        answer: { x: pts[i].x, y: pts[i].y },
+        hints: readHints(r, pts[i], labels[i]),
+        visual: grid(),
+    });
+
+    const parts = [mkRead(0), mkRead(1)];
+
+    if (nPts >= 3) {
+        // tvåstegsavslut: hitta extrem punkten först, läs sen av den —
+        // välj den dimension där extremvärdet är unikt, annars läs av C
+        const ys = pts.map(p => p.y), xs = pts.map(p => p.x);
+        const maxY = Math.max(...ys), maxX = Math.max(...xs);
+        let extreme = null, dir = null;
+        if (ys.filter(v => v === maxY).length === 1) {
+            extreme = pts[ys.indexOf(maxY)]; dir = 'högst upp';
+        } else if (xs.filter(v => v === maxX).length === 1) {
+            extreme = pts[xs.indexOf(maxX)]; dir = 'längst till höger';
+        }
+        if (extreme) {
+            const li = pts.indexOf(extreme);
+            parts.push({
+                mode: 'read',
+                badge: '🔍 Hitta och läs av',
+                qText: `Vilka koordinater har punkten som ligger ${dir}?`,
+                answer: { x: extreme.x, y: extreme.y },
+                hints: [
+                    `<p>Två steg i en! Först: vilket av punkterna ligger <strong>${dir}</strong>? Jämför dem med ögat — du behöver inte läsa av exakt ännu.</p>
+                     <div class="flex justify-center">${grid()}</div>`,
+                    `<p>Det är punkt <strong>${labels[li]}</strong>! Läs nu av den med korridoren och hissen:</p>
+                     <div class="flex justify-center">${coordGridSVG({ ...r, points, guides: { x: extreme.x, y: extreme.y } })}</div>`,
+                    `<p>Punkten är <strong>${fmtPt(extreme.x, extreme.y)}</strong>!</p>`
+                ],
+                visual: grid(),
+            });
+        } else {
+            parts.push(mkRead(2));
+        }
+    }
+    return { parts, partIdx: 0, kind: 'coord-read', range: r };
+}
+
+function buildCoordPlaceTask() {
+    const diff = state.difficulty;
+    const r = coordRanges();
+    const neg = r.minX < 0;
+    const nPts = diff === 'easy' ? 2 : 3;
+    const pts = distinctPoints(r, nPts);
+    const labels = ['A', 'B', 'C'];
+    const task = { parts: [], partIdx: 0, kind: 'coord-place', range: r, placedOk: [] };
+
+    const renderGrid = (pt, showGuides = false) => coordGridSVG({
+        ...r,
+        interactive: true,
+        placed: state.currentCoord?.placed,
+        guides: showGuides ? { x: pt.x, y: pt.y } : null,
+        points: task.placedOk.map(p => ({ ...p, color: '#059669' })),
+    });
+
+    task.parts = pts.map((pt, i) => {
+        const walkX = pt.x === 0 ? 'stå kvar vid y-axeln' : (pt.x > 0 ? `gå ${pt.x} steg åt HÖGER` : `gå ${Math.abs(pt.x)} steg åt VÄNSTER`);
+        const walkY = pt.y === 0 ? 'stanna vid x-axeln' : (pt.y > 0 ? `åk ${pt.y} steg UPPÅT` : `åk ${Math.abs(pt.y)} steg NEDÅT`);
+        return {
+            mode: 'place',
+            badge: neg ? '🎯 Placera punkten — alla kvadranter' : '🎯 Placera punkten',
+            qText: `Placera punkt ${labels[i]} på ${fmtPt(pt.x, pt.y)} — tryck i rutan där den ska ligga!`,
+            answer: { x: pt.x, y: pt.y },
+            label: labels[i],
+            renderGrid: (showGuides) => renderGrid(pt, showGuides),
+            hints: [
+                `<p>Koordinater läses alltid som <strong>(x, y)</strong> — x först! Tänk: <strong>först korridoren, sen hissen</strong>. Börja alltid i origo, där axlarna korsar varandra.</p>`,
+                `<p>Första talet x = ${pt.x}: ${walkX} längs x-axeln. Andra talet y = ${pt.y}: ${walkY} därifrån. Här är vägen:</p>
+                 <div class="flex justify-center">${renderGrid(pt, true)}</div>`,
+                `<p>Punkten ska ligga där linjerna möts — alltså <strong>${fmtPt(pt.x, pt.y)}</strong>. Tryck på den rutan i rutnätet!</p>`
+            ],
+        };
+    });
+    return task;
+}
+
+function mountCoordPart() {
+    const task = state.coordTask;
+    const part = task.parts[task.partIdx];
+    state.currentCoord = { mode: part.mode, answer: part.answer, range: task.range, placed: null };
+    if (part.mode === 'place') {
+        state.currentCoord.render = () => part.renderGrid(false);
+        mountCoord(part.badge, part.qText, part.hints, part.renderGrid(false));
+    } else {
+        mountCoord(part.badge, part.qText, part.hints, part.visual);
+    }
+    renderTaskProgress('coord', task);
+}
+
+export function coordNext() {
+    playSound('click');
+    if (taskNext('coord', generateCoordQuestion) === 'advance') mountCoordPart();
 }
 
 function mountCoord(badge, qText, hints, visualHTML) {
+    hideTaskProgress('coord');
     document.getElementById('coord-mode-badge').textContent = badge;
     document.getElementById('coord-question-text').textContent = qText;
     document.getElementById('coord-visual-container').innerHTML = visualHTML;
@@ -177,43 +313,6 @@ function mountCoord(badge, qText, hints, visualHTML) {
         document.getElementById('coord-input-x').focus();
     }
 }
-
-function genCoordRead(r, pt) {
-    const neg = r.minX < 0;
-    const grid = (opts = {}) => coordGridSVG({ ...r, points: [{ x: pt.x, y: pt.y, label: 'A' }], ...opts });
-    const badge = neg ? '📍 Läs av punkten — alla kvadranter' : '📍 Läs av punkten';
-    const qText = 'Vilka koordinater har punkt A?';
-    const hints = [
-        `<p>Börja alltid med <strong>x</strong>! Tänk: <strong>först korridoren, sen hissen</strong> — gå längs marken (x-axeln) tills du står rakt under punkten. Vilket tal står du på då?</p>
-         <div class="flex justify-center">${grid()}</div>`,
-        `<p>Nu hissen! Åk rakt <strong>uppåt</strong> från x-axeln tills du når punkten — eller titta vågrätt ut mot y-axeln. De streckade linjerna visar vägen:</p>
-         <div class="flex justify-center">${grid({ guides: { x: pt.x, y: pt.y } })}</div>`,
-        `<p>x-koordinaten är <strong>${pt.x}</strong> och y-koordinaten är <strong>${pt.y}</strong> — punkten skrivs <strong>${fmtPt(pt.x, pt.y)}</strong>. Kom ihåg: x kommer alltid före y, i bokstavsordning!</p>`
-    ];
-    mountCoord(badge, qText, hints, grid());
-}
-
-function genCoordPlace(r, pt) {
-    const neg = r.minX < 0;
-    const render = () => coordGridSVG({
-        ...r, interactive: true,
-        placed: state.currentCoord.placed,
-        guides: state.currentCoord.showGuides ? { x: pt.x, y: pt.y } : null,
-    });
-    state.currentCoord.render = render;
-    const badge = neg ? '🎯 Placera punkten — alla kvadranter' : '🎯 Placera punkten';
-    const qText = `Placera punkten ${fmtPt(pt.x, pt.y)} — tryck i rutan där den ska ligga!`;
-    const walkX = pt.x === 0 ? 'stå kvar vid y-axeln' : (pt.x > 0 ? `gå ${pt.x} steg åt HÖGER` : `gå ${Math.abs(pt.x)} steg åt VÄNSTER`);
-    const walkY = pt.y === 0 ? 'stanna vid x-axeln' : (pt.y > 0 ? `åk ${pt.y} steg UPPÅT` : `åk ${Math.abs(pt.y)} steg NEDÅT`);
-    const hints = [
-        `<p>Koordinater läses alltid som <strong>(x, y)</strong> — x först! Tänk: <strong>först korridoren, sen hissen</strong>. Börja alltid i origo, där axlarna korsar varandra.</p>`,
-        `<p>Första talet x = ${pt.x}: ${walkX} längs x-axeln. Andra talet y = ${pt.y}: ${walkY} därifrån. Här är vägen:</p>
-         <div class="flex justify-center">${coordGridSVG({ ...r, guides: { x: pt.x, y: pt.y }, points: [] })}</div>`,
-        `<p>Punkten ska ligga där linjerna möts — alltså <strong>${fmtPt(pt.x, pt.y)}</strong>. Tryck på den rutan i rutnätet!</p>`
-    ];
-    mountCoord(badge, qText, hints, render());
-}
-
 
 /* ---------- "Visa mig"-genomgångar ----------
    Fasta exempel (inte övningens egen punkt, så demon aldrig avslöjar
@@ -303,9 +402,15 @@ export function placeCoordAt(x, y) {
 }
 
 function coordCorrect() {
-    addReward(1);
-    showFeedback('coord-feedback', true, '🎉 Rätt! Du hittade punkten!');
-    document.getElementById('coord-next-wrap').classList.remove('hidden');
+    // placerade punkter stannar kvar i grönt resten av uppgiften
+    const task = state.coordTask;
+    if (task && task.kind === 'coord-place' && state.currentCoord.mode === 'place') {
+        const part = task.parts[task.partIdx];
+        if (!task.placedOk.some(q => q.x === part.answer.x && q.y === part.answer.y)) {
+            task.placedOk.push({ x: part.answer.x, y: part.answer.y, label: part.label });
+        }
+    }
+    taskPartCorrect('coord', task, '🎉 Rätt! Du hittade punkten!');
 }
 
 export function checkCoordChoice(x, y) {
