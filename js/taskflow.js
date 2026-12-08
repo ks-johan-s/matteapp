@@ -114,6 +114,9 @@ export function taskNext(view, genFn) {
     const task = state[taskKey];
     if (task && task.partIdx < task.parts.length - 1) {
         task.partIdx++;
+        // delbyte inom samma uppgift — kortet ska inte animera om som
+        // om det vore en ny uppgift (setHintSteps läser flaggan)
+        state[`_suppressCardIn_${view}`] = true;
         document.getElementById(`${view}-feedback`).classList.add('hidden');
         document.getElementById(`${view}-next-wrap`).classList.add('hidden');
         return 'advance';

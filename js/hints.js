@@ -32,7 +32,11 @@ export function setHintSteps(mod, stepsArr) {
     const box = document.getElementById(`${mod}-hint-box`);
     if (box) box.classList.add('hidden');
     const card = document.getElementById(`view-${mod}`)?.querySelector('.rounded-3xl');
-    if (card) {
+    // Vid delbyte i flerdelade uppgifter står kortet still — det är
+    // samma uppgift som fortsätter, inte en ny.
+    const suppressCardIn = state[`_suppressCardIn_${mod}`];
+    state[`_suppressCardIn_${mod}`] = false;
+    if (card && !suppressCardIn) {
         card.classList.remove('card-in');
         void card.offsetWidth;
         card.classList.add('card-in');
