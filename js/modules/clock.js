@@ -548,29 +548,58 @@ const CLOCK_WORD_MINS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
 // ─── 🖐️ STÄLL KLOCKAN: dra visarna till rätt tid ───────────────────
 // Snappar till 5-minuterssteg. Timmen rullar automatiskt när minutvisaren
 // passerar 12 — som att skruva på en riktig klockas inställningsknopp.
-function attachSetClockDrag() {
-    const svg = document.getElementById('set-clock-svg');
-    if (!svg) return;
-    let dragging = false;
-    const applyAngle = (clientX, clientY) => {
-        const rect = svg.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
-        let deg = Math.atan2(clientY - cy, clientX - cx) * 180 / Math.PI + 90;
-        if (deg < 0) deg += 360;
+// Dragstate på modulnivå — closure-variabler överlever inte omrenderingen
+// (svg:n byts ut vid varje drag-frame), så draget avbröts direkt förut.
+let setDragHand = null; // null | 'min' | 'hour'
+
+function setClockAngleFromEvent(svg, clientX, clientY) {
+    const rect = svg.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    let deg = Math.atan2(clientY - cy, clientX - cx) * 180 / Math.PI + 90;
+    if (deg < 0) deg += 360;
+    return { deg, dist: Math.hypot(clientX - cx, clientY - cy), radius: rect.width / 2 };
+}
+
+function applySetClockDrag(svg, clientX, clientY) {
+    const { deg } = setClockAngleFromEvent(svg, clientX, clientY);
+    const s = state.clockSet;
+    if (setDragHand === 'hour') {
+        const hr = Math.round(deg / 30) % 12;
+        s.h = hr === 0 ? 12 : hr;
+    } else {
         const mins = (Math.round(deg / 30) * 5) % 60;
-        const s = state.clockSet;
         const prevM = s.m;
         if (prevM >= 50 && mins <= 10) s.h = (s.h % 12) + 1;
         else if (prevM <= 10 && mins >= 50) s.h = s.h === 1 ? 12 : s.h - 1;
         s.m = mins;
-        const wrap = document.getElementById('clock-svg-container');
-        wrap.innerHTML = renderClockSVG(s.h, s.m, 220, false, null, {}).replace('<svg ', '<svg id="set-clock-svg" class="touch-none" style="cursor:grab" ');
-        attachSetClockDrag();
-    };
+    }
+    const wrap = document.getElementById('clock-svg-container');
+    wrap.innerHTML = renderClockSVG(s.h, s.m, 220, false, null, { noSweep: true }).replace('<svg ', '<svg id="set-clock-svg" class="touch-none" style="cursor:grab" ');
+    attachSetClockDrag();
+}
+
+function attachSetClockDrag() {
+    const svg = document.getElementById('set-clock-svg');
+    if (!svg) return;
     svg.style.touchAction = 'none';
-    svg.onpointerdown = (e) => { dragging = true; applyAngle(e.clientX, e.clientY); };
-    window.onpointermove = (e) => { if (dragging && state.clockSubMode === 'set') applyAngle(e.clientX, e.clientY); };
-    window.onpointerup = () => { dragging = false; };
+    svg.onpointerdown = (e) => {
+        // Välj visare utifrån var greppet landar: nära timvisarens vinkel (och
+        // inne i urtavlan) = timvisaren, annars minutvisaren. Vid överlapp vinner minuten.
+        const { deg, dist, radius } = setClockAngleFromEvent(svg, e.clientX, e.clientY);
+        const s = state.clockSet;
+        const hourDeg = ((s.h % 12) * 30 + s.m * 0.5) % 360;
+        const minDeg = (s.m * 6) % 360;
+        const angDiff = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+        const nearHour = angDiff(deg, hourDeg) < 22 && dist < radius * 0.62;
+        const nearMin = angDiff(deg, minDeg) < 22;
+        setDragHand = (nearHour && !nearMin) ? 'hour' : 'min';
+        applySetClockDrag(svg, e.clientX, e.clientY);
+    };
+    window.onpointermove = (e) => { if (setDragHand && state.clockSubMode === 'set') {
+        const el = document.getElementById('set-clock-svg');
+        if (el) applySetClockDrag(el, e.clientX, e.clientY);
+    } };
+    window.onpointerup = () => { setDragHand = null; };
 }
 
 function generateClockSetQuestion() {
@@ -593,20 +622,20 @@ function generateClockSetQuestion() {
         ? `Ställ klockan på <strong>"${word.toLowerCase()}"</strong>${isPM ? ` (${tod})` : ''}!`
         : `Ställ in klockan på <strong>${digStr}</strong>!`;
     const wrap = document.getElementById('clock-svg-container');
-    wrap.innerHTML = renderClockSVG(12, 0, 220, false, null, {}).replace('<svg ', '<svg id="set-clock-svg" class="touch-none" style="cursor:grab" ');
+    wrap.innerHTML = renderClockSVG(12, 0, 220, false, null, { noSweep: true }).replace('<svg ', '<svg id="set-clock-svg" class="touch-none" style="cursor:grab" ');
     attachSetClockDrag();
 
     document.getElementById('clock-options').innerHTML = `
         <div style="grid-column: 1 / -1">
             <button onclick="checkClockSet()" class="btn-3d bg-gradient-to-r from-emerald-500 to-green-600 text-white font-display font-bold text-xl px-10 py-4 rounded-2xl">✓ Klar!</button>
-            <p class="text-xs font-extrabold text-slate-500 mt-2">Dra runt minutvisaren — timvisaren följer med som på en riktig klocka!</p>
+            <p class="text-xs font-extrabold text-slate-500 mt-2">Dra visarna direkt — timvisaren greppar du nära mitten!</p>
         </div>`;
     const legendEl = document.getElementById('clock-hands-legend');
     if (legendEl) legendEl.classList.remove('hidden');
 
     setHintSteps('clock', [
         `<p>Dra minutvisaren <strong>medurs</strong> tills den pekar på <strong>${m} minuter</strong>${m % 15 === 0 ? ` (${m === 0 ? 'rakt upp' : m === 15 ? 'rakt åt höger' : m === 30 ? 'rakt ner' : 'rakt åt vänster'})` : ''}.</p>`,
-        `<p>Timvisaren ska stå vid <strong>${h}</strong>${isPM ? ` — ${digStr} är på ${tod}, alltså ${dispH} − 12 = <strong>${h}</strong> på urtavlan` : ''}. Fortsätt snurra förbi tolv om du behöver byta timme!</p>`
+        `<p>Timvisaren ska stå vid <strong>${h}</strong>${isPM ? ` — ${digStr} är på ${tod}, alltså ${dispH} − 12 = <strong>${h}</strong> på urtavlan` : ''}. Du kan också greppa timvisaren direkt nära mitten!</p>`
     ]);
     const hl = document.getElementById('clock-hint-label');
     if (hl) hl.textContent = 'Visa hur man ställer klockan';
