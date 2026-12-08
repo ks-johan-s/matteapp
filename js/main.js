@@ -38,9 +38,10 @@ import * as ns_battle from './battle.js';
 import * as ns_olle from './olle.js';
 import * as ns_playfirst from './playfirst.js';
 import * as ns_runner from './runner.js';
+import * as ns_coord from './modules/coord.js';
 import * as ns_tour from './tour.js';
 
-Object.assign(window, ns_core, ns_utils, ns_hints, ns_visuals, ns_sheets, ns_navigation, ns_addsub, ns_mult, ns_div, ns_conn, ns_np6, ns_npd, ns_prob, ns_seq, ns_algo, ns_scale, ns_frac, ns_combo, ns_decimal, ns_length, ns_volweight, ns_clock, ns_shop, ns_geo, ns_chart, ns_avg, ns_word, ns_scratchpad, ns_mult_table, ns_levels, ns_demo, ns_starshop, ns_battle, ns_olle, ns_playfirst, ns_runner, ns_tour);
+Object.assign(window, ns_core, ns_utils, ns_hints, ns_visuals, ns_sheets, ns_navigation, ns_addsub, ns_mult, ns_div, ns_conn, ns_np6, ns_npd, ns_prob, ns_seq, ns_algo, ns_scale, ns_frac, ns_combo, ns_decimal, ns_length, ns_volweight, ns_clock, ns_shop, ns_geo, ns_chart, ns_avg, ns_word, ns_scratchpad, ns_mult_table, ns_levels, ns_demo, ns_starshop, ns_battle, ns_olle, ns_playfirst, ns_runner, ns_tour, ns_coord);
 
 // Autofokus i svarsrutan: wrappa alla generate*Question så att fokus
 // flyttas även när frågan genereras via inline-onclick ("Nästa uppgift").
@@ -144,6 +145,10 @@ document.addEventListener('keydown', (e) => {
     } else if (v === 'avg') {
         if (!document.getElementById('avg-next-wrap').classList.contains('hidden')) generateAvgQuestion();
         else if (state.inputModes.avg === 'type') checkAvgTyped();
+    } else if (v === 'coord') {
+        if (!document.getElementById('coord-next-wrap').classList.contains('hidden')) generateCoordQuestion();
+        else if (state.currentCoord && state.currentCoord.mode === 'place') checkCoordPlaced();
+        else if (state.inputModes.coord === 'type') checkCoordTyped();
     }
 });
 
@@ -239,6 +244,11 @@ function initApp() {
             const sec = document.getElementById(`view-${state.currentView}`);
             if (!sec || sec.classList.contains('hidden')) return;
             const v = state.currentView;
+            // vyer utan fråge-element alls (nivåväljaren, matteskolan,
+            // kunskapsvägarna) är inte övningsvyer — dem ska watchdoggen
+            // aldrig tolka som trasiga och rycka ur användaren.
+            const probes = ['question-text', 'problem-text', 'visual', 'svg-container', 'options'];
+            if (!probes.some(suffix => document.getElementById(`${v}-${suffix}`))) return;
             const hasContent = () => {
                 for (const suffix of ['question-text', 'problem-text']) {
                     const el = document.getElementById(`${v}-${suffix}`);

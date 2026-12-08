@@ -21,6 +21,7 @@ import { setDecimalSubMode } from './modules/decimal.js';
 import { setShopSubMode } from './modules/shop.js';
 import { setGeoSubMode } from './modules/geo.js';
 import { setChartSubMode } from './modules/chart.js';
+import { setCoordSubMode } from './modules/coord.js';
 import { setAvgSubMode } from './modules/avg.js';
 import { setConnSubMode } from './modules/conn.js';
 import { setNp6SubMode } from './modules/np6.js';
@@ -241,6 +242,7 @@ export const LEVEL_MODULES = {
             { icon: '⚖️', label: 'Jämför & Totalt', desc: 'Skillnader och summor', apply: () => { setChartSubMode('diff'); return 'chart'; } },
             { icon: '🥧', label: 'Cirkeldiagram', desc: 'Andelar av en helhet', demo: true, apply: () => { setChartSubMode('pie'); return 'chart'; } },
             { icon: '📈', label: 'Linjediagram', desc: 'Temperatur över en vecka', demo: true, apply: () => { setChartSubMode('line'); return 'chart'; } },
+            { icon: '🏃', label: 'Två linjer', desc: 'Vem är snabbast — och när hinner man ifatt?', apply: () => { setChartSubMode('multiline'); return 'chart'; } },
             { icon: '📐', label: 'Proportionalitet', desc: 'Samband och grafer', demo: true, apply: () => { setChartSubMode('prop'); return 'chart'; } },
         ],
         explore: [
@@ -299,6 +301,16 @@ export const LEVEL_MODULES = {
             { icon: '➗', label: 'Division', desc: 'Kort division i bråkform', demo: true, apply: () => { setAlgoOp('div'); state.algoLevel = ''; return 'algo'; } },
         ],
         explore: [],
+    },
+    coord: {
+        title: 'Koordinatsystem', icon: '📍',
+        steps: [
+            { icon: '🔍', label: 'Läs av punkten', desc: 'Vilka koordinater har punkten?', apply: () => { setCoordSubMode('read'); return 'coord'; } },
+            { icon: '🎯', label: 'Placera punkten', desc: 'Tryck i rutan där punkten ska ligga', apply: () => { setCoordSubMode('place'); return 'coord'; } },
+        ],
+        explore: [
+            { icon: '🔀', label: 'Blandat', apply: () => { setCoordSubMode('mix'); return 'coord'; } },
+        ],
     },
 };
 

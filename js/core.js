@@ -23,7 +23,8 @@ export const state = {
         decimal: 'choice',
         chart: 'choice',
         avg: 'choice',
-        clock: 'choice'
+        clock: 'choice',
+        coord: 'choice'
     },
     hintSteps: {
         addsub: 1,
@@ -42,7 +43,8 @@ export const state = {
         decimal: 1,
         shop: 1,
         chart: 1,
-        avg: 1
+        avg: 1,
+        coord: 1
     },
     addSubMode: 'mix',
     addsubOp: 'add',

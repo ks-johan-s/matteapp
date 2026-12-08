@@ -1,7 +1,7 @@
 // js/tour.js — första-gången-guide: spotlight-visning av appens verktyg.
 // Olle är guiden (avatar + pratbubbla-känsla). Visas automatiskt första
 // besöket, kan startas om från inställningsmenyn.
-import { playSound } from './core.js';
+import { playSound, state } from './core.js';
 import { owlSVG } from './owl.js';
 import { getEquipped } from './starshop.js';
 import { olleSpeak } from './olle.js';
@@ -138,7 +138,11 @@ function renderTourStep() {
 // autostart vid allra första besöket
 export function maybeAutoStartTour() {
     if (!localStorage.getItem('tourSeen')) {
-        // låt appen ladda klart först så headern hinner renderas
-        setTimeout(() => { if (!tour) startTour(); }, 1200);
+        // låt appen ladda klart först så headern hinner renderas — men ryck
+        // aldrig ur en elev som redan hunnit sätta igång med något!
+        setTimeout(() => {
+            const onHome = !state.currentView || state.currentView === 'home';
+            if (!tour && onHome) startTour();
+        }, 1200);
     }
 }

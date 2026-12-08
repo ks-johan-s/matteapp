@@ -525,6 +525,77 @@ export function renderLineChartSVG(title, points, opts = {}) {
     </svg>`;
 }
 
+/* ---------- Linjediagram med FLERA linjer ----------
+   series: [{ name, color, rate, start }] — linjära samband y = start + rate*x.
+   x = 0..xMax (heltal, t.ex. dagar). Legend + valfria guide-markeringar. */
+export function renderMultiLineSVG(title, xMax, series, opts = {}) {
+    const W = 400, H = 268;
+    const chartLeft = 46, chartRight = W - 16, chartTop = 34, chartBot = H - 62;
+    const chartH = chartBot - chartTop, chartW = chartRight - chartLeft;
+    const yMax = Math.max(...series.map(sr => sr.start + sr.rate * xMax));
+    const step = yMax > 200 ? 50 : yMax > 100 ? 25 : yMax > 50 ? 10 : 5;
+    const yTop = Math.ceil(yMax / step) * step;
+    const px = x => chartLeft + (x / xMax) * chartW;
+    const py = y => chartBot - (y / yTop) * chartH;
+
+    let grid = '';
+    for (let v = 0; v <= yTop; v += step) {
+        grid += `<line x1="${chartLeft}" y1="${py(v).toFixed(1)}" x2="${chartRight}" y2="${py(v).toFixed(1)}" stroke="#e2e8f0" stroke-width="1.2"/>`;
+        grid += `<text x="${chartLeft - 7}" y="${(py(v) + 4).toFixed(1)}" text-anchor="end" font-family="Fredoka" font-weight="700" font-size="11" fill="#475569">${v}</text>`;
+    }
+    let xlab = '';
+    for (let x = 0; x <= xMax; x++) {
+        xlab += `<line x1="${px(x).toFixed(1)}" y1="${chartTop}" x2="${px(x).toFixed(1)}" y2="${chartBot}" stroke="#f1f5f9" stroke-width="1"/>`;
+        xlab += `<text x="${px(x).toFixed(1)}" y="${(chartBot + 17).toFixed(1)}" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="11.5" fill="#334155">${x}</text>`;
+    }
+
+    const lines = series.map((sr) => {
+        let path = '';
+        for (let x = 0; x <= xMax; x++) {
+            path += `${x === 0 ? 'M' : 'L'} ${px(x).toFixed(1)} ${py(sr.start + sr.rate * x).toFixed(1)} `;
+        }
+        const dots = [];
+        for (let x = 0; x <= xMax; x++) {
+            const y = sr.start + sr.rate * x;
+            dots.push(`<circle cx="${px(x).toFixed(1)}" cy="${py(y).toFixed(1)}" r="4" fill="${sr.color}" stroke="#fff" stroke-width="1.5"/>`);
+        }
+        return `<path d="${path}" fill="none" stroke="${sr.color}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>${dots.join('')}`;
+    }).join('');
+
+    // legend under grafen — kan aldrig kollidera med varken titel eller linjer
+    const legW = series.map(sr => 30 + sr.name.length * 7);
+    const legTotal = legW.reduce((a, b) => a + b, 0) + (series.length - 1) * 18;
+    let legX = (W - legTotal) / 2;
+    const legend = series.map((sr, i) => {
+        const g = `<g transform="translate(${legX.toFixed(0)}, ${H - 18})">
+            <line x1="0" y1="0" x2="16" y2="0" stroke="${sr.color}" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="8" cy="0" r="3" fill="${sr.color}" stroke="#fff" stroke-width="1"/>
+            <text x="21" y="4" font-family="Nunito" font-weight="800" font-size="11.5" fill="#334155">${sr.name}</text>
+        </g>`;
+        legX += legW[i] + 18;
+        return g;
+    }).join('');
+
+    // guides: streckade linjer från en punkt till axlarna (x + serie)
+    let guides = '';
+    if (opts.guideX !== undefined) {
+        const sr = series[opts.guideSeries || 0];
+        const x = opts.guideX, y = sr.start + sr.rate * x;
+        guides = `<line x1="${px(x).toFixed(1)}" y1="${py(y).toFixed(1)}" x2="${px(x).toFixed(1)}" y2="${chartBot}" stroke="#e11d48" stroke-width="2" stroke-dasharray="5 4"/>
+                  <line x1="${px(x).toFixed(1)}" y1="${py(y).toFixed(1)}" x2="${chartLeft}" y2="${py(y).toFixed(1)}" stroke="#0284c7" stroke-width="2" stroke-dasharray="5 4"/>
+                  <circle cx="${px(x).toFixed(1)}" cy="${py(y).toFixed(1)}" r="7" fill="none" stroke="#e11d48" stroke-width="2.5"/>`;
+    }
+
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="overflow:visible;max-width:100%">
+        <text x="${(W / 2).toFixed(0)}" y="16" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="13" fill="#334155">${title}</text>
+        ${grid}${xlab}
+        <line x1="${chartLeft}" y1="${chartBot}" x2="${chartRight}" y2="${chartBot}" stroke="#475569" stroke-width="2"/>
+        <line x1="${chartLeft}" y1="${chartTop}" x2="${chartLeft}" y2="${chartBot}" stroke="#475569" stroke-width="2"/>
+        ${lines}${legend}${guides}
+        ${opts.xCaption ? `<text x="${((chartLeft + chartRight) / 2).toFixed(0)}" y="${H - 4}" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="10.5" fill="#64748b">${opts.xCaption}</text>` : ''}
+    </svg>`;
+}
+
 export function renderBarChartSVG(title, items, highlightIndices = [], showCompareBracket = false) {
     const maxVal = Math.max(...items.map(i => i.val));
     const step = maxVal > 20 ? 10 : (maxVal > 10 ? 5 : 2);

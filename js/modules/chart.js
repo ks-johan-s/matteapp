@@ -2,7 +2,7 @@
 import { addReward, playSound, resetStreak, state } from '../core.js';
 import { setHintSteps } from '../hints.js';
 import { randInt, showFeedback, shuffleArray } from '../utils.js';
-import { renderBarChartSVG, renderPieChartSVG, renderLineChartSVG } from '../visuals.js';
+import { renderBarChartSVG, renderPieChartSVG, renderLineChartSVG, renderMultiLineSVG } from '../visuals.js';
 
 /* =============================================================
    16. MODUL 13: DIAGRAM & STATISTIK
@@ -69,10 +69,11 @@ export function generateChartQuestion() {
     const items = theme.items;
 
     let mode = state.chartSubMode;
-    if (mode === 'mix') mode = ['read', 'diff', 'pie', 'line', 'prop'][randInt(0, 4)];
+    if (mode === 'mix') mode = ['read', 'diff', 'pie', 'line', 'prop', 'multiline'][randInt(0, 5)];
     if (mode === 'pie') return genPieChart();
     if (mode === 'line') return genLineChart();
     if (mode === 'prop') return genPropChart();
+    if (mode === 'multiline') return genMultiLineChart();
 
     let qText = '', answer = 0, badge = '', hints = [];
 
@@ -177,7 +178,7 @@ function mountChart(badge, qText, answer, hints, visualHTML, extra) {
         let guard = 0;
         while (set.size < 4 && guard++ < 200) {
             const cand = answer + [-3, -2, -1, 1, 2, 3, 4][randInt(0, 6)];
-            set.add(cand);
+            if (cand >= 0) set.add(cand);
         }
         const arr = shuffleArray([...set]).slice(0, 4);
         if (!arr.includes(answer)) arr[randInt(0, 3)] = answer;
@@ -308,6 +309,117 @@ function genLineChart() {
     function fullDay(i) { return ['måndagen', 'tisdagen', 'onsdagen', 'torsdagen', 'fredagen', 'lördagen', 'söndagen'][i]; }
     const visual = `<div class="flex justify-center">${renderLineChartSVG('Temperaturen en vecka i februari', points, { guideIdx })}</div>`;
     mountChart(badge, qText, answer, hints, visual);
+}
+
+
+/* ---------- Två linjer: vem är snabbast? ----------
+   Två personer med olika takt (sidor/dag, kr/vecka, m/min). Barnen ser lutningen
+   i grafen utan att vi använder begreppet — brantare linje = snabbare. */
+const MULTILINE_SCENARIOS = [
+    { names: ['Maria', 'Mikael'], unit: 'sidor', per: 'dag', perPlural: 'dagar', verb: 'läst', verbPres: 'läser', title: 'Läsutmaningen' },
+    { names: ['Sara', 'Ali'], unit: 'kronor', per: 'vecka', perPlural: 'veckor', verb: 'sparat', verbPres: 'sparar', title: 'Vem sparar mest?' },
+    { names: ['Elin', 'Oscar'], unit: 'meter', per: 'minut', perPlural: 'minuter', verb: 'hunnit', verbPres: 'springer', title: 'Lunchlöpet' },
+];
+
+function genMultiLineChart() {
+    const diff = state.difficulty;
+    const sc = MULTILINE_SCENARIOS[randInt(0, MULTILINE_SCENARIOS.length - 1)];
+    const xMax = diff === 'easy' ? 4 : diff === 'medium' ? 5 : 6;
+
+    // två olika takter — aldrig lika, annars finns inget att jämföra
+    const ratePick = () => diff === 'easy'
+        ? [10, 20, 30, 40, 50][randInt(0, 4)]
+        : diff === 'medium'
+            ? [5, 10, 15, 20, 25, 30, 40][randInt(0, 6)]
+            : [5, 10, 15, 20, 25, 30, 35, 45][randInt(0, 7)];
+    let rA = ratePick(), rB = ratePick();
+    while (rB === rA) rB = ratePick();
+
+    // på Utmaning: den långsammare får ett försprång — linjerna korsas!
+    let startA = 0, startB = 0, catchDay = null;
+    if (diff === 'hard' && Math.random() < 0.55) {
+        // se till att A är snabbare och mötet landar på en heltalsdag
+        if (rA < rB) { const t = rA; rA = rB; rB = t; }
+        catchDay = randInt(2, 4);
+        startB = catchDay * (rA - rB); // vid catchDay: rA*catchDay = startB + rB*catchDay
+    }
+
+    const series = [
+        { name: sc.names[0], color: '#0284c7', rate: rA, start: startA },
+        { name: sc.names[1], color: '#e11d48', rate: rB, start: startB },
+    ];
+    const svg = (opts = {}) => `<div class="flex justify-center">${renderMultiLineSVG(
+        `${sc.title} — ${sc.unit} per ${sc.per}`, xMax, series, { ...opts, xCaption: sc.perPlural })}</div>`;
+
+    // välj frågetyp utifrån nivå
+    let pool;
+    if (diff === 'easy') pool = ['read', 'read'];
+    else if (diff === 'medium') pool = ['read', 'diff', 'inverse', 'rate'];
+    else pool = catchDay ? ['catchup', 'catchup', 'diff', 'rate'] : ['diff', 'inverse', 'rate'];
+    const kind = pool[randInt(0, pool.length - 1)];
+
+    let answer, qText, hints, badge, guide = {};
+
+    const valAt = (i, x) => series[i].start + series[i].rate * x;
+
+    if (kind === 'read') {
+        const si = randInt(0, 1);
+        const x = randInt(2, xMax);
+        answer = valAt(si, x);
+        badge = '📈 Avläs linjen';
+        qText = `Hur många ${sc.unit} har ${series[si].name} ${sc.verb} efter ${x} ${sc.perPlural}?`;
+        guide = { guideX: x, guideSeries: si };
+        hints = [
+            `<p>Hitta <strong>${x}</strong> på den vågräta axeln (${sc.perPlural}) och följ linjen rakt upp tills du möter <strong>${series[si].name}s</strong> linje. Titta i legenden vilken färg som är ${series[si].name}!</p>${svg({ guideX: x, guideSeries: si })}`,
+            `<p>Följ sen den streckade linjen rakt ut till vänster och läs av siffran: <strong>${answer} ${sc.unit}</strong>!</p>`
+        ];
+    } else if (kind === 'diff') {
+        const x = randInt(3, xMax);
+        const [fast, slow] = rA > rB ? [0, 1] : [1, 0];
+        answer = valAt(fast, x) - valAt(slow, x);
+        badge = '⚖️ Jämför linjerna';
+        qText = `Hur många fler ${sc.unit} har ${series[fast].name} ${sc.verb} än ${series[slow].name} efter ${x} ${sc.perPlural}?`;
+        hints = [
+            `<p>Läs av båda linjerna vid <strong>${x} ${sc.perPlural}</strong>: ${series[fast].name} har ${sc.verb} <strong>${valAt(fast, x)}</strong> och ${series[slow].name} <strong>${valAt(slow, x)}</strong> ${sc.unit}.</p>${svg({ guideX: x, guideSeries: fast })}`,
+            `<p>Räkna ut skillnaden: <strong>${valAt(fast, x)} − ${valAt(slow, x)} = ${answer}</strong>!</p>
+             <p class="mt-1 text-sky-800">Knep: du kan också bara mäta <strong>mellanrummet</strong> mellan linjerna vid ${x} ${sc.perPlural} — det växer ju hela tiden!</p>`
+        ];
+    } else if (kind === 'inverse') {
+        const si = randInt(0, 1);
+        const x = randInt(2, xMax);
+        answer = x;
+        const target = valAt(si, x);
+        badge = '🔄 Läs baklänges';
+        qText = `Efter hur många ${sc.perPlural} har ${series[si].name} ${sc.verb} ${target} ${sc.unit}?`;
+        guide = { guideX: x, guideSeries: si };
+        hints = [
+            `<p>Börja på den <strong>lodräta</strong> axeln den här gången! Hitta <strong>${target}</strong> där, följ linjen åt höger tills du träffar ${series[si].name}s linje — och läs sen av rakt <strong>neråt</strong>.</p>${svg({ guideX: x, guideSeries: si })}`,
+            `<p>Punkten ligger rakt ovanför <strong>${x}</strong> på ${sc.perPlural}-axeln — alltså efter <strong>${x} ${sc.perPlural}</strong>!</p>`
+        ];
+    } else if (kind === 'rate') {
+        const si = randInt(0, 1);
+        answer = series[si].rate;
+        badge = '📈 Hur brant är linjen?';
+        qText = `Hur många ${sc.unit} ${sc.verbPres} ${series[si].name} varje ${sc.per}?`;
+        hints = [
+            `<p>Titta hur mycket linjen stiger på <strong>en enda ${sc.per}</strong>! Välj två prickar som ligger en ${sc.per} isär — t.ex. vid 0 och 1.</p>
+             <p>Vid ${sc.per} 0 är ${series[si].name} på <strong>${valAt(si, 0)}</strong> och vid ${sc.per} 1 på <strong>${valAt(si, 1)}</strong> ${sc.unit}.</p>`,
+            `<p>Ökningen per ${sc.per}: <strong>${valAt(si, 1)} − ${valAt(si, 0)} = ${answer}</strong> ${sc.unit}!
+             Ju brantare linje, desto snabbare ${sc.verbPres} man — det är därför den som ${sc.verbPres} mest varje ${sc.per} har den linje som lutar mest.</p>`
+        ];
+    } else { // catchup
+        answer = catchDay;
+        badge = '🏁 Hunnit ifatt!';
+        qText = `${series[1].name} börjar med ett försprång på ${startB} ${sc.unit}, men ${series[0].name} ${sc.verbPres} snabbare! Efter hur många ${sc.perPlural} har ${series[0].name} hunnit ifatt ${series[1].name} — alltså när linjerna korsar varandra?`;
+        hints = [
+            `<p>Där linjerna <strong>korsar varandra</strong> har båda ${sc.verb} exakt lika många ${sc.unit}. Följ linjerna och leta efter korsningen!</p>${svg({ guideX: catchDay, guideSeries: 0 })}`,
+            `<p>Vid ${catchDay} ${sc.perPlural} har båda nått <strong>${rA * catchDay}</strong> ${sc.unit} — där korsar linjerna! Svaret är <strong>${catchDay} ${sc.perPlural}</strong>.
+             Testa själv: ${series[0].name} ${sc.verbPres} ${rA} × ${catchDay} = ${rA * catchDay}, och ${series[1].name}: ${startB} + ${rB} × ${catchDay} = ${startB + rB * catchDay}.</p>`
+        ];
+    }
+
+    const visual = svg(guide);
+    mountChart(badge, qText, answer, hints, visual, { kind: 'multiline' });
 }
 
 
@@ -523,7 +635,9 @@ export function checkChartChoice(val) {
         const trapMsg = state.currentChart.trapFeedback && state.currentChart.trapFeedback[val];
         const generic = state.currentChart.kind === 'prop'
             ? `🤔 Inte riktigt ${val} – räkna ut vad EN kostar först, eller läs av linjen i grafen!`
-            : `🤔 Inte riktigt ${val} – följ stapelns topp ut till siffrorna till vänster!`;
+            : state.currentChart.kind === 'multiline'
+                ? `🤔 Inte riktigt ${val} – kolla i legenden vilken färg som är vem, och följ linjen ut till axlarna!`
+                : `🤔 Inte riktigt ${val} – följ stapelns topp ut till siffrorna till vänster!`;
         showFeedback('chart-feedback', false, trapMsg || generic);
     }
 }

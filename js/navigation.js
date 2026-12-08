@@ -7,6 +7,7 @@ import { generateAvgQuestion } from './modules/avg.js';
 import { generateChartQuestion } from './modules/chart.js';
 import { generateClockQuestion, renderSandboxClock } from './modules/clock.js';
 import { generateConnQuestion } from './modules/conn.js';
+import { generateCoordQuestion } from './modules/coord.js';
 import { generateNp6Question } from './modules/np6.js';
 import { generateNpdQuestion } from './modules/npd.js';
 import { generateProbQuestion } from './modules/prob.js';
@@ -31,7 +32,7 @@ export function navigateTo(viewName) {
     state.currentView = viewName;
     closeDemo();
     if (viewName === 'home' || viewName === 'school' || viewName === 'levelpicker') state.levelStepKey = '';
-    const views = ['home', 'levelpicker', 'addsub', 'mult', 'div', 'conn', 'np6', 'npd', 'prob', 'seq', 'paths', 'frac', 'algo', 'combo', 'clock', 'scale', 'length', 'word', 'geo', 'volweight', 'decimal', 'shop', 'chart', 'avg', 'school'];
+    const views = ['home', 'levelpicker', 'addsub', 'mult', 'div', 'conn', 'np6', 'npd', 'prob', 'seq', 'paths', 'frac', 'algo', 'combo', 'clock', 'scale', 'length', 'word', 'geo', 'volweight', 'decimal', 'shop', 'chart', 'avg', 'coord', 'school'];
     views.forEach(v => {
         const sec = document.getElementById(`view-${v}`);
         if (!sec) return;
@@ -68,6 +69,7 @@ export function navigateTo(viewName) {
     if (viewName === 'shop') generateShopQuestion();
     if (viewName === 'chart') generateChartQuestion();
     if (viewName === 'avg') generateAvgQuestion();
+    if (viewName === 'coord') generateCoordQuestion();
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
     focusAnswerInput();
@@ -109,6 +111,7 @@ export function setDifficulty(level) {
     if (state.currentView === 'shop') generateShopQuestion();
     if (state.currentView === 'chart') generateChartQuestion();
     if (state.currentView === 'avg') generateAvgQuestion();
+    if (state.currentView === 'coord') generateCoordQuestion();
 }
 
 export function setInputMode(mod, mode) {
@@ -129,7 +132,8 @@ export function setInputMode(mod, mode) {
         decimal: 'bg-blue-600 text-white',
         chart: 'bg-purple-600 text-white',
         avg: 'bg-rose-600 text-white',
-        clock: 'bg-violet-600 text-white'
+        clock: 'bg-violet-600 text-white',
+        coord: 'bg-sky-600 text-white'
     };
     if (cBtn && tBtn) {
         cBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold ' + (mode === 'choice' ? activeColors[mod] : 'text-slate-600');
@@ -148,4 +152,5 @@ export function setInputMode(mod, mode) {
     if (mod === 'chart') generateChartQuestion();
     if (mod === 'avg') generateAvgQuestion();
     if (mod === 'clock') generateClockQuestion();
+    if (mod === 'coord') generateCoordQuestion();
 }
