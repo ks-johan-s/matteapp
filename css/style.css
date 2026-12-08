@@ -2180,3 +2180,10 @@ body.focus-mode-active #olle-guide {
 }
 #tour-next:hover { transform: scale(1.05); }
 #tour-next:active { transform: scale(0.95); }
+
+/* halv-fällans klocka i ord-kartan */
+.demo-warn-ring {
+    outline: 2.5px dashed #f59e0b;
+    outline-offset: 3px;
+    border-radius: 999px;
+}

@@ -649,6 +649,7 @@ export function checkSandboxTarget() {
 export function buildClockDemoSteps() {
     if (state.clockSubMode === 'digital') return buildClockDigitalDemo();
     if (state.clockSubMode === 'convert') return buildClockConvertDemo();
+    if (state.clockSubMode === 'words') return buildClockWordsDemo();
     return buildClockAnalogDemo();
 }
 
@@ -777,5 +778,60 @@ function buildClockAnalogDemo() {
               { label: 'Halv fyra', ok: false },
           ] },
           doneText: `${describeTimeInWords(h, m)} – digitalt ${formatDigitalTime(h, m)}! 🎉` },
+    ] };
+}
+
+
+// 💬 "Så säger man tiden": den verbala klockan steg för steg.
+// Struktur: hela → över-familjen (nerför höger sida) → kvart-specialen →
+// HALV-fällan (svenskans klassiker!) → i-familjen (uppför vänster sida) →
+// översiktskartan → två din-tur-gissningar inklusive halv-fällan.
+function buildClockWordsDemo() {
+    const still = { noSweep: true };
+    const clk = (h, m, opts = {}) => `<div class="flex justify-center">${renderClockSVG(h, m, 185, false, null, { ...still, ...opts })}</div>`;
+    const exprTag = (txt, color = '#7c3aed') => `<div class="demo-pop text-center mt-2"><span class="demo-tag" style="background:#ede9fe;color:${color};font-size:20px;padding:8px 18px">"${txt}"</span></div>`;
+    const row = (items) => `<div class="flex justify-center gap-3 sm:gap-4 flex-wrap">${items}</div>`;
+    const mini = (h, m, label, highlight = false) => `
+        <div class="text-center ${highlight ? 'demo-warn-ring' : ''}">
+            ${renderClockSVG(h, m, 96, false, null, { noSweep: true })}
+            <div class="text-xs font-extrabold ${highlight ? 'text-amber-700' : 'text-violet-800'} mt-1">${label}</div>
+        </div>`;
+    return { steps: [
+        { text: `<p>När minutvisaren pekar <strong>rakt upp på 12</strong> är det en hel timme — då säger man bara <strong>"klockan tre"</strong> (eller "prick tre"!). Inget över, inget i — bara timmen.</p>`,
+          html: clk(3, 0) + exprTag('Klockan tre') },
+        { text: `<p>När minutvisaren börjar klättra <strong>nerför höger sida</strong> har minuter <strong>passerat</strong> timmen — då säger man <strong>"över"</strong>! Räkna minuterna som gått: fem över, tio över, tjugo över tre.</p>`,
+          html: row([mini(3, 5, '"Fem över tre"'), mini(3, 10, '"Tio över tre"'), mini(3, 20, '"Tjugo över tre"')]) },
+        { text: `<p>En tid förtjänar ett eget namn: när visaren nått <strong>en fjärdedel av varvet</strong> — 15 minuter — säger man inte "femton över" utan <strong>"kvart över"</strong>! Kvart betyder just en fjärdedel. ⚽ Som en kvartslek i fotboll!</p>`,
+          html: clk(3, 15) + exprTag('Kvart över tre') },
+        { text: `<p><strong>Här är svenskans klurigaste fälla!</strong> När visaren pekar rakt ner på 6 är vi <strong>halvvägs mot nästa timme</strong>. "Halv tre" betyder INTE 3:30 — det är <strong>2:30</strong>! Halvvägs <em>mot</em> tre, inte halvvägs <em>efter</em> tre. Tänk: timmen tre är inte fylld än — den är bara halffylld!</p>`,
+          warn: true,
+          html: clk(2, 30) + exprTag('"Halv tre" = 2:30 — halvvägs MOT tre!', '#b45309') },
+        { text: `<p>Efter halv klättrar visaren <strong>uppför vänster sida</strong> — och då räknar vi minuterna som <strong>återstår</strong> till nästa timme! "Tjugo i tre" betyder: 20 minuter kvar till klockan tre. "Kvart i", "tio i", "fem i" — ju närmare toppen, desto mindre kvar!</p>`,
+          html: row([mini(2, 40, '"Tjugo i tre"'), mini(2, 45, '"Kvart i tre"'), mini(2, 50, '"Tio i tre"')]) },
+        { text: `<p><strong>Hela kartan!</strong> Höger sida: minuter som gått — "över". Rakt ner: "halv" mot NÄSTA timme. Vänster sida: minuter kvar — "i". Träna in riktningen så faller uttrycken på plats av sig själva!</p>`,
+          html: row([
+              mini(3, 0, 'Klockan tre'),
+              mini(3, 10, 'Tio över tre'),
+              mini(3, 15, 'Kvart över tre'),
+              mini(2, 30, '⚠️ Halv tre = 2:30', true),
+              mini(2, 45, 'Kvart i tre'),
+              mini(2, 55, 'Fem i tre'),
+          ]) },
+        { text: `<p><strong>Din tur!</strong> Vilken tid är <strong>"kvart över två"</strong>?</p>`,
+          html: `<div class="text-center text-5xl py-4">🕑💬</div>`,
+          guess: { options: [
+              { label: '02:15', ok: true },
+              { label: '02:45', ok: false },
+              { label: '12:15', ok: false },
+          ] },
+          doneText: `Kvart över två = 02:15! Kvart är 15 minuter och "över" betyder att de passerat — visaren har klättrat en fjärdedel nerför höger sida. 🎉` },
+        { text: `<p><strong>Sista testet — fällan!</strong> Vilken tid är <strong>"halv nio"</strong>?</p>`,
+          html: `<div class="text-center text-5xl py-4">🕘💬</div>`,
+          guess: { options: [
+              { label: '09:30', ok: false },
+              { label: '08:30', ok: true },
+              { label: '09:00', ok: false },
+          ] },
+          doneText: `08:30! "Halv nio" är halvvägs MOT nio — alltså 8:30, inte 9:30! Den som svarade 09:30 gick i svenskans mest klassiska klockfälla — men inte du! 🎉` },
     ] };
 }
