@@ -2,7 +2,7 @@
 import { addReward, playSound, resetStreak, state } from '../core.js';
 import { setHintSteps } from '../hints.js';
 import { formatFractionHTML, formatMixedHTML, randInt, showFeedback, shuffleArray } from '../utils.js';
-import { renderPizzaSVG , divStackHTML} from '../visuals.js';
+import { renderPizzaSVG, divStackHTML, ROUND_TREATS } from '../visuals.js';
 
 export function setFracSubMode(mode) {
     playSound('click');
@@ -96,8 +96,11 @@ export function generateFracQuestion() {
         state.currentFrac = { type: 'frac', num, den };
 
         document.getElementById('frac-mode-badge').textContent = '🍕 Bråkform';
-        document.getElementById('frac-question-text').textContent = 'Hur stor del av pizzan är färgad?';
-        visEl.innerHTML = renderPizzaSVG(den, Array.from({ length: num }, (_, i) => i), false, '', 165);
+        const treatKeys = Object.keys(ROUND_TREATS);
+        const treat = treatKeys[randInt(0, treatKeys.length - 1)];
+        state.currentFrac.treat = treat;
+        document.getElementById('frac-question-text').textContent = `Hur stor del av ${ROUND_TREATS[treat].name} är färgad?`;
+        visEl.innerHTML = renderPizzaSVG(den, Array.from({ length: num }, (_, i) => i), false, '', 165, null, treat);
 
         const miniFrac = (label, fracCls) => `<div class="my-1.5 flex items-center justify-center gap-3">
             ${renderPizzaSVG(den, label === 'den' ? Array.from({ length: den }, (_, i) => i) : Array.from({ length: num }, (_, i) => i), false, '', 90)}

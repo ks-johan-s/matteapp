@@ -124,7 +124,16 @@ export function renderScaleSVG(leftText, rightText, tiltDeg = -8) {
 ============================================================== */
 // anim: { popAll } poppar alla bitar i sekvens, { popIdx } poppar en bit,
 // { staggerFrom } poppar de fyllda bitarna fr.o.m. indexet en i taget.
-export function renderPizzaSVG(den, selectedArr, interactive = false, clickPrefix = '', size = 150, anim = null) {
+// Varianter: pizza (klassikern), kaka (gräddtårta), munk (med hål!), paj.
+// Samma geometri — bara palett och dekor skiljer. Bråken är desamma.
+export const ROUND_TREATS = {
+    pizza: { name: 'pizzan', crust: '#d97706', edge: '#b45309', fill: '#fb7185', base: '#fef3c7' },
+    kaka:  { name: 'kakan', crust: '#92400e', edge: '#78350f', fill: '#f472b6', base: '#fff7ed' },
+    munk:  { name: 'munken', crust: '#b45309', edge: '#92400e', fill: '#c084fc', base: '#fde68a', hole: true },
+    paj:   { name: 'pajen', crust: '#a16207', edge: '#854d0e', fill: '#4ade80', base: '#fefce8' },
+};
+export function renderPizzaSVG(den, selectedArr, interactive = false, clickPrefix = '', size = 150, anim = null, variant = 'pizza') {
+    const pal = ROUND_TREATS[variant] || ROUND_TREATS.pizza;
     const cx = size / 2, cy = size / 2, r = size * 0.42;
     let slicesHtml = '';
     const sliceAnim = (i) => {
@@ -140,7 +149,7 @@ export function renderPizzaSVG(den, selectedArr, interactive = false, clickPrefi
 
     if (den === 1) {
         const filled = selectedArr.includes(0);
-        slicesHtml = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${filled ? '#fb7185' : '#fef3c7'}" stroke="#b45309" stroke-width="3.5" ${sliceAnim(0)} ${interactive ? `onclick="${clickPrefix}(0)" class="cursor-pointer"` : ''} />`;
+        slicesHtml = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${filled ? pal.fill : pal.base}" stroke="${pal.edge}" stroke-width="3.5" ${sliceAnim(0)} ${interactive ? `onclick="${clickPrefix}(0)" class="cursor-pointer"` : ''} />`;
     } else {
         for (let i = 0; i < den; i++) {
             const a1 = (i / den) * Math.PI * 2 - Math.PI / 2;
@@ -154,14 +163,16 @@ export function renderPizzaSVG(den, selectedArr, interactive = false, clickPrefi
             const d = `M ${cx} ${cy} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`;
             const animAttr = sliceAnim(i);
             const cls = animAttr || (interactive ? `class="cursor-pointer hover:opacity-85"` : '');
-            slicesHtml += `<path d="${d}" fill="${filled ? '#fb7185' : '#fef3c7'}" stroke="#b45309" stroke-width="2.5" ${cls} ${interactive ? `onclick="${clickPrefix}(${i})"` : ''} />`;
+            slicesHtml += `<path d="${d}" fill="${filled ? pal.fill : pal.base}" stroke="${pal.edge}" stroke-width="2.5" ${cls} ${interactive ? `onclick="${clickPrefix}(${i})"` : ''} />`;
         }
     }
 
+    const hole = pal.hole ? `<circle cx="${cx}" cy="${cy}" r="${r * 0.26}" fill="#fffbeb" stroke="${pal.edge}" stroke-width="2" />` : '';
     return `
         <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="drop-shadow-xs">
-            <circle cx="${cx}" cy="${cy}" r="${r + 4}" fill="#d97706" />
+            <circle cx="${cx}" cy="${cy}" r="${r + 4}" fill="${pal.crust}" />
             ${slicesHtml}
+            ${hole}
         </svg>
     `;
 }
