@@ -34,7 +34,7 @@ function updClockMinBtn() {
 export function setClockSubMode(mode) {
     playSound('click');
     state.clockSubMode = mode;
-    ['mix', 'read', 'digital', 'words', 'jump', 'convert', 'sandbox'].forEach(m => {
+    ['mix', 'read', 'digital', 'words', 'jump', 'convert', 'sandbox', 'set', 'tri'].forEach(m => {
         const btn = document.getElementById(`clock-sub-${m}`);
         if (!btn) return;
         btn.className = 'px-3 py-1 rounded-xl text-xs sm:text-sm font-extrabold ' +
@@ -69,6 +69,8 @@ function generateClockQuestionInner() {
         generateClockVisualQuestion(mode);
         return;
     }
+    if (mode === 'set') { generateClockSetQuestion(); return; }
+    if (mode === 'tri') { generateClockTriQuestion(); return; }
     const hintLabelEl = document.getElementById('clock-hint-label');
     if (hintLabelEl) {
         const labels = {
@@ -541,6 +543,202 @@ export function checkClockConvertTyped() {
 
 const CLOCK_WORD_MINS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
 
+
+
+// ─── 🖐️ STÄLL KLOCKAN: dra visarna till rätt tid ───────────────────
+// Snappar till 5-minuterssteg. Timmen rullar automatiskt när minutvisaren
+// passerar 12 — som att skruva på en riktig klockas inställningsknopp.
+function attachSetClockDrag() {
+    const svg = document.getElementById('set-clock-svg');
+    if (!svg) return;
+    let dragging = false;
+    const applyAngle = (clientX, clientY) => {
+        const rect = svg.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+        let deg = Math.atan2(clientY - cy, clientX - cx) * 180 / Math.PI + 90;
+        if (deg < 0) deg += 360;
+        const mins = (Math.round(deg / 30) * 5) % 60;
+        const s = state.clockSet;
+        const prevM = s.m;
+        if (prevM >= 50 && mins <= 10) s.h = (s.h % 12) + 1;
+        else if (prevM <= 10 && mins >= 50) s.h = s.h === 1 ? 12 : s.h - 1;
+        s.m = mins;
+        const wrap = document.getElementById('clock-svg-container');
+        wrap.innerHTML = renderClockSVG(s.h, s.m, 220, false, null, {}).replace('<svg ', '<svg id="set-clock-svg" class="touch-none" style="cursor:grab" ');
+        attachSetClockDrag();
+    };
+    svg.style.touchAction = 'none';
+    svg.onpointerdown = (e) => { dragging = true; applyAngle(e.clientX, e.clientY); };
+    window.onpointermove = (e) => { if (dragging && state.clockSubMode === 'set') applyAngle(e.clientX, e.clientY); };
+    window.onpointerup = () => { dragging = false; };
+}
+
+function generateClockSetQuestion() {
+    const isHard = state.difficulty === 'hard';
+    const h = randInt(1, 12);
+    const mPool = state.difficulty === 'easy' ? [0, 15, 30, 45] : [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+    const m = mPool[randInt(0, mPool.length - 1)];
+    const isPM = isHard && Math.random() < 0.5;
+    const dispH = isPM ? (h === 12 ? 12 : h + 12) : h;
+    const digStr = formatDigitalTime(dispH, m);
+    const word = describeTimeInWords(h, m);
+    const useWords = Math.random() < 0.5;
+    const tod = timeOfDayDefinite(dispH);
+
+    state.clockSet = { h: 12, m: 0 };
+    state.currentClock = { mode: 'set', h, m, dispH, digStr, word, ansStr: digStr };
+
+    document.getElementById('clock-mode-badge').textContent = '🖐️ Ställ klockan';
+    document.getElementById('clock-question-text').innerHTML = useWords
+        ? `Ställ klockan på <strong>"${word.toLowerCase()}"</strong>${isPM ? ` (${tod})` : ''}!`
+        : `Ställ in klockan på <strong>${digStr}</strong>!`;
+    const wrap = document.getElementById('clock-svg-container');
+    wrap.innerHTML = renderClockSVG(12, 0, 220, false, null, {}).replace('<svg ', '<svg id="set-clock-svg" class="touch-none" style="cursor:grab" ');
+    attachSetClockDrag();
+
+    document.getElementById('clock-options').innerHTML = `
+        <div style="grid-column: 1 / -1">
+            <button onclick="checkClockSet()" class="btn-3d bg-gradient-to-r from-emerald-500 to-green-600 text-white font-display font-bold text-xl px-10 py-4 rounded-2xl">✓ Klar!</button>
+            <p class="text-xs font-extrabold text-slate-500 mt-2">Dra runt minutvisaren — timvisaren följer med som på en riktig klocka!</p>
+        </div>`;
+    const legendEl = document.getElementById('clock-hands-legend');
+    if (legendEl) legendEl.classList.remove('hidden');
+
+    setHintSteps('clock', [
+        `<p>Dra minutvisaren <strong>medurs</strong> tills den pekar på <strong>${m} minuter</strong>${m % 15 === 0 ? ` (${m === 0 ? 'rakt upp' : m === 15 ? 'rakt åt höger' : m === 30 ? 'rakt ner' : 'rakt åt vänster'})` : ''}.</p>`,
+        `<p>Timvisaren ska stå vid <strong>${h}</strong>${isPM ? ` — ${digStr} är på ${tod}, alltså ${dispH} − 12 = <strong>${h}</strong> på urtavlan` : ''}. Fortsätt snurra förbi tolv om du behöver byta timme!</p>`
+    ]);
+    const hl = document.getElementById('clock-hint-label');
+    if (hl) hl.textContent = 'Visa hur man ställer klockan';
+}
+
+export function checkClockSet() {
+    if (!document.getElementById('clock-next-wrap').classList.contains('hidden')) return;
+    const cc = state.currentClock;
+    if (!cc || cc.mode !== 'set') return;
+    const s = state.clockSet;
+    const hourOk = (s.h % 12) === (cc.h % 12);
+    const minOk = s.m === cc.m;
+    if (hourOk && minOk) {
+        addReward(1);
+        const tod = timeOfDayDefinite(cc.dispH);
+        showFeedback('clock-feedback', true, `🎉 Rätt! Klockan är ${cc.digStr} på ${tod} — "${cc.word}"!`);
+        document.getElementById('clock-next-wrap').classList.remove('hidden');
+    } else {
+        resetStreak();
+        const what = !minOk && !hourOk ? 'Både timme och minut behöver justeras'
+            : !minOk ? `Minutvisaren är fel — den ska peka på ${cc.m} minuter`
+            : `Timmen är fel — den ska vara ${cc.h} (nu ${s.h})`;
+        showFeedback('clock-feedback', false, `🤔 Nästan! ${what}.`);
+    }
+}
+
+// ─── 🔗 KOPPLA IHOP: analogt = digitalt = uttryck ───────────────────
+// En representation ges; eleven plockar rätt i de två andra raderna.
+// Auto-validering när båda raderna har val — treenigheten är poängen.
+function generateClockTriQuestion() {
+    const isHard = state.difficulty === 'hard';
+    const h = randInt(1, 12);
+    const mPool = state.difficulty === 'easy' ? [0, 15, 30, 45] : CLOCK_WORD_MINS;
+    const m = mPool[randInt(0, mPool.length - 1)];
+    const isPM = isHard && Math.random() < 0.5;
+    const dispH = isPM ? (h === 12 ? 12 : h + 12) : h;
+    const digStr = formatDigitalTime(dispH, m);
+    const word = describeTimeInWords(h, m);
+    const tod = timeOfDayDefinite(dispH);
+    const given = ['analog', 'digital', 'words'][randInt(0, 2)];
+
+    const perts = shuffleArray(clockPerturbations(h, m));
+    const digOptions = [digStr];
+    const wordOptions = [word];
+    const clockOptions = [{ h, m }];
+    const seenDig = new Set([digStr]), seenWord = new Set([word]);
+    for (const p of perts) {
+        if (digOptions.length < 4) {
+            const d = formatDigitalTime(isPM ? (p.h === 12 ? 12 : p.h + 12) : p.h, p.m);
+            if (!seenDig.has(d)) { seenDig.add(d); digOptions.push(d); }
+        }
+        if (wordOptions.length < 4) {
+            const w = describeTimeInWords(p.h, p.m);
+            if (!seenWord.has(w)) { seenWord.add(w); wordOptions.push(w); }
+        }
+        if (clockOptions.length < 4) clockOptions.push({ h: p.h, m: p.m });
+    }
+    const rows = [];
+    if (given !== 'digital') rows.push({ kind: 'digital', label: '🖥️ Välj digital tid', options: shuffleArray(digOptions), correct: digStr });
+    if (given !== 'words') rows.push({ kind: 'words', label: '💬 Välj uttrycket', options: shuffleArray(wordOptions), correct: word });
+    if (given !== 'analog') rows.push({ kind: 'analog', label: '🕒 Välj klockan', options: shuffleArray(clockOptions), correct: `${h}:${m}` });
+
+    state.clockTriPicks = {};
+    state.currentClock = { mode: 'tri', h, m, dispH, digStr, word, given, rows, ansStr: digStr };
+
+    document.getElementById('clock-mode-badge').textContent = '🔗 Koppla ihop';
+    document.getElementById('clock-question-text').innerHTML = `Vad hör ihop med det här${isPM ? ` — det är på ${tod}` : ''}?`;
+    const svgEl = document.getElementById('clock-svg-container');
+    if (given === 'analog') {
+        svgEl.innerHTML = renderClockSVG(h, m, 185, false, null, { allMinCounts: state.clockShowMinutes });
+    } else if (given === 'digital') {
+        svgEl.innerHTML = `<div class="digital-lcd text-4xl sm:text-5xl bg-slate-900 border-3 border-slate-700 rounded-3xl px-7 py-5 inline-block shadow-inner">${digStr}</div>`;
+    } else {
+        svgEl.innerHTML = `<div class="font-display font-extrabold text-3xl sm:text-4xl text-slate-900 tracking-wide bg-violet-50 border-3 border-violet-300 rounded-3xl px-7 py-5 inline-block">"${word}"</div>`;
+    }
+    renderClockTriRows();
+    const legendEl = document.getElementById('clock-hands-legend');
+    if (legendEl) legendEl.classList.toggle('hidden', given !== 'analog');
+
+    setHintSteps('clock', [
+        `<p>Titta på det som är givet och översätt till de andra språken: visare → siffror → ord. Alla tre berättar <strong>samma tid</strong>!</p>`,
+        `<p>Klockan är <strong>${digStr}</strong> = <strong>"${word}"</strong>. ${m >= 30 ? 'Kom ihåg: efter halv räknar vi minuter som återstår — "i" nästa timme!' : 'Före halv räknar vi minuter som gått — "över"!'}</p>`
+    ]);
+    const hl = document.getElementById('clock-hint-label');
+    if (hl) hl.textContent = 'Visa hur man kopplar';
+}
+
+function renderClockTriRows() {
+    const cc = state.currentClock;
+    const optEl = document.getElementById('clock-options');
+    optEl.innerHTML = `<div style="grid-column: 1 / -1" class="space-y-4">` + cc.rows.map(row => {
+        const picked = state.clockTriPicks[row.kind];
+        const btns = row.options.map((opt, i) => {
+            const isPicked = picked === i;
+            const base = 'btn-3d border-3 rounded-2xl font-display font-bold ';
+            const selCls = isPicked ? 'bg-violet-600 text-white border-violet-700 ' : 'bg-white hover:bg-violet-50 border-violet-300 text-slate-900 ';
+            if (row.kind === 'analog') {
+                return `<button onclick="pickClockTri('${row.kind}', ${i})" class="${base}${selCls} py-2 px-2 flex justify-center">${renderClockSVG(opt.h, opt.m, 88)}</button>`;
+            }
+            const txt = row.kind === 'digital' ? opt : `"${opt}"`;
+            return `<button onclick="pickClockTri('${row.kind}', ${i})" class="${base}${selCls} py-3 px-2 text-lg">${txt}</button>`;
+        }).join('');
+        return `<div><div class="text-xs font-extrabold text-slate-500 mb-1.5">${row.label}</div>
+            <div class="flex flex-wrap justify-center gap-2">${btns}</div></div>`;
+    }).join('') + `</div>`;
+}
+
+export function pickClockTri(kind, idx) {
+    if (!document.getElementById('clock-next-wrap').classList.contains('hidden')) return;
+    const cc = state.currentClock;
+    if (!cc || cc.mode !== 'tri') return;
+    playSound('click');
+    state.clockTriPicks[kind] = idx;
+    renderClockTriRows();
+    const allPicked = cc.rows.every(r => state.clockTriPicks[r.kind] !== undefined);
+    if (!allPicked) return;
+    const wrong = cc.rows.filter(r => {
+        const opt = r.options[state.clockTriPicks[r.kind]];
+        return r.kind === 'analog' ? `${opt.h}:${opt.m}` !== r.correct : opt !== r.correct;
+    });
+    if (wrong.length === 0) {
+        addReward(1);
+        showFeedback('clock-feedback', true, `🎉 Alla tre hör ihop! ${cc.digStr} = "${cc.word}" — samma tid på tre språk!`);
+        document.getElementById('clock-next-wrap').classList.remove('hidden');
+    } else {
+        resetStreak();
+        wrong.forEach(r => delete state.clockTriPicks[r.kind]);
+        const names = { digital: 'den digitala tiden', words: 'uttrycket', analog: 'klockan' };
+        showFeedback('clock-feedback', false, `🤔 Nästan! Kolla ${names[wrong[0].kind]} en gång till — det valet rensades.`);
+        renderClockTriRows();
+    }
+}
 
 // Svensk dygnsindelning: natt 22–05, morgon 06–08, förmiddag 09–11,
 // middag 12, eftermiddag 13–17, kväll 18–21. Bestämd form för frågetexter.
