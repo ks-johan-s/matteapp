@@ -2,6 +2,7 @@
 import { addReward, playSound, resetStreak, state } from '../core.js';
 import { setHintSteps, moduleHintsData } from '../hints.js';
 import { randInt, showFeedback, shuffleArray } from '../utils.js';
+import { renderTaskProgress, taskPartCorrect, taskNext, hideTaskProgress } from '../taskflow.js';
 import { renderClockSVG } from '../visuals.js';
 
 export function formatDigitalTime(h, m) {
@@ -46,12 +47,39 @@ export function setClockSubMode(mode) {
     else generateClockQuestion();
 }
 
+
+// Tidshopp-aritmetik: räknar framåt/bakåt från en visad tid.
+// use24 = eftermiddagens 24-timmarsvisning, annars 12-timmarscykel.
+function shiftClock(dispH, m, delta, use24) {
+    const base = dispH * 60 + m + delta;
+    if (use24) {
+        const t = ((base % 1440) + 1440) % 1440;
+        return { h: Math.floor(t / 60), m: t % 60 };
+    }
+    const t = ((base % 720) + 720) % 720;
+    return { h: ((Math.floor(t / 60) + 11) % 12) + 1, m: t % 60 };
+}
+
+// Distraktorer nära svaret — tio/minut-timmesfel tvingar precis avläsning.
+function clockTimeChoices(h, m, use24) {
+    const set = new Set([formatDigitalTime(h, m)]);
+    let guard = 0;
+    while (set.size < 4 && guard++ < 80) {
+        const offset = [-60, -30, -15, -10, -5, 5, 10, 15, 30, 60][randInt(0, 9)];
+        const c = shiftClock(h, m, offset, use24);
+        set.add(formatDigitalTime(c.h, c.m));
+    }
+    return shuffleArray([...set]);
+}
+
 export function generateClockQuestion() {
     generateClockQuestionInner();
     syncClockMinBtnVisibility();
 }
 
 function generateClockQuestionInner() {
+    state.clockTask = null;
+    hideTaskProgress('clock');
     document.getElementById('clock-feedback').classList.add('hidden');
     document.getElementById('clock-next-wrap').classList.add('hidden');
     const typeWrapReset = document.getElementById('clock-type-wrap');
@@ -106,35 +134,64 @@ function generateClockQuestionInner() {
     if (mode === 'read') {
         const isAfternoon = isHard && Math.random() < 0.65;
         const dispH = isAfternoon ? (h === 12 ? 12 : h + 12) : (isHard && h === 12 ? 0 : h);
-        const ansStr = formatDigitalTime(dispH, m);
-        state.currentClock = { mode: 'read', h, m, ansStr };
+        const use24 = isAfternoon;
 
-        document.getElementById('clock-mode-badge').textContent = `🕒 Klockslag (${timeOfDayName(dispH)})`;
-        document.getElementById('clock-question-text').textContent = `Hur mycket är klockan på ${timeOfDayDefinite(dispH)}?`;
-        document.getElementById('clock-svg-container').innerHTML = renderClockSVG(h, m, 195, false, null, { allMinCounts: state.clockShowMinutes });
+        // Uppgiften: SAMMA klockslag hela vägen. Först avläsning, sen
+        // tidshopp framåt — och på Medel/Utmaning bakåt. Kedjan är
+        // beroende: läser man av fel i a) faller resten, precis som
+        // flerdelade uppgifter på NP.
+        const jumpPool = state.difficulty === 'easy' ? [30, 60]
+            : (state.difficulty === 'medium' ? [15, 30, 45] : [20, 25, 35, 40, 50]);
+        const jumpF = jumpPool[randInt(0, jumpPool.length - 1)];
+        let jumpB = jumpPool[randInt(0, jumpPool.length - 1)];
+        if (jumpB === jumpF && jumpPool.length > 1) jumpB = jumpPool[(jumpPool.indexOf(jumpF) + 1) % jumpPool.length];
 
-        setHintSteps('clock', [
-            `<p>Titta på den <strong class="text-rose-600">korta röda timvisaren</strong>: den pekar på <strong>${h}</strong>${isAfternoon ? ` (på eftermiddagen plussar vi på 12: <strong>${h} + 12 = ${dispH}</strong>)` : ''}.</p>
-             <div class="flex justify-center my-1">${renderClockSVG(h, m, 110, false, 'hour')}</div>`,
-            `<p>Räkna minutstrecken på den <strong class="text-sky-600">långa blå minutvisaren</strong>: <strong>${String(m).padStart(2, '0')} minuter</strong> ➔ Klockan är <strong>${ansStr}</strong>!</p>
-             <div class="flex justify-center my-1">${renderClockSVG(h, m, 110, false, 'min')}</div>`
-        ]);
+        const clockFace = renderClockSVG(h, m, 195, false, null, { allMinCounts: state.clockShowMinutes });
+        const readAns = formatDigitalTime(dispH, m);
+        const tod = timeOfDayDefinite(dispH);
 
-        const set = new Set([ansStr]);
-        while (set.size < 4) {
-            const ch = randInt(1, 12);
-            const cDispH = isAfternoon ? (ch === 12 ? 12 : ch + 12) : ch;
-            const cm = minsPool[randInt(0, minsPool.length - 1)];
-            set.add(formatDigitalTime(cDispH, cm));
+        const jumpHints = (delta, forward) => {
+            const res = shiftClock(dispH, m, delta, use24);
+            const resStr = formatDigitalTime(res.h, res.m);
+            const exH = Math.floor(delta / 60), exM = delta % 60;
+            return [
+                `<p>Klockan är <strong>${readAns}</strong> — det läste du av i del a)! Nu hoppar vi <strong>${delta} minuter ${forward ? 'FRAMÅT' : 'BAKÅT'}</strong> i tiden.</p>`,
+                `<p>${delta >= 60 ? `Dela upp: ${delta} min = <strong>${exH} tim${exM > 0 ? ` och ${exM} min` : ''}</strong>. ` : ''}Räkna ${forward ? 'framåt' : 'bakåt'} från ${readAns} ➔ <strong>${resStr}</strong>!</p>
+                 <div class="flex justify-center items-center gap-3 my-1">${renderClockSVG(h, m, 100)}<span class="font-display font-bold text-2xl text-slate-400">➔</span>${renderClockSVG(((res.h % 12) || 12), res.m, 100)}</div>
+                 <p class="text-center text-xs font-bold text-slate-500">Visarna rör sig ${forward ? 'medurs' : 'moturs'} — så ser klockan ut när den är ${resStr}!</p>`
+            ];
+        };
+
+        const parts = [
+            {
+                qText: `Hur mycket är klockan på ${tod}?`,
+                ansH: dispH, ansM: m,
+                hints: [
+                    `<p>Titta på den <strong class="text-rose-600">korta röda timvisaren</strong>: den pekar på <strong>${h}</strong>${isAfternoon ? ` (på eftermiddagen plussar vi på 12: <strong>${h} + 12 = ${dispH}</strong>)` : ''}.</p>
+                     <div class="flex justify-center my-1">${renderClockSVG(h, m, 110, false, 'hour')}</div>`,
+                    `<p>Räkna minutstrecken på den <strong class="text-sky-600">långa blå minutvisaren</strong>: <strong>${String(m).padStart(2, '0')} minuter</strong> ➔ Klockan är <strong>${readAns}</strong>!</p>
+                     <div class="flex justify-center my-1">${renderClockSVG(h, m, 110, false, 'min')}</div>`
+                ],
+            },
+            {
+                qText: `Titta på klockan igen — hur mycket är den om ${jumpF} minuter?`,
+                ...shiftClock(dispH, m, jumpF, use24),
+                hints: jumpHints(jumpF, true),
+            },
+        ];
+        parts[1].ansH = parts[1].h; parts[1].ansM = parts[1].m;
+        if (state.difficulty !== 'easy') {
+            const back = shiftClock(dispH, m, -jumpB, use24);
+            parts.push({
+                qText: `Och hur mycket VAR klockan för ${jumpB} minuter sedan?`,
+                ansH: back.h, ansM: back.m,
+                hints: jumpHints(jumpB, false),
+            });
         }
-        const shuffled = shuffleArray([...set]);
-        state.currentClock.choices = shuffled;
-        document.getElementById('clock-options').innerHTML = shuffled.map((tStr, idx) => `
-            <button onclick="checkClockChoice(${idx})" class="btn-3d bg-white hover:bg-violet-50 border-3 border-violet-300 rounded-2xl py-4 font-display font-bold text-2xl text-slate-900">
-                ${tStr}
-            </button>
-        `).join('');
-    } else {
+
+        state.clockTask = { parts, partIdx: 0, kind: 'clock-read', h, m, clockFace, use24 };
+        mountClockReadPart();
+        } else {
         const jumpMins = state.difficulty === 'easy'
             ? 30
             : (state.difficulty === 'medium' ? [15, 30, 45][randInt(0, 2)] : [75, 85, 95, 110, 135][randInt(0, 4)]);
@@ -172,6 +229,33 @@ function generateClockQuestionInner() {
             </button>
         `).join('');
     }
+}
+
+// Monterar aktuell del av klockuppgiften. Klockans urtavla är densamma
+// i alla delar — frågan, facit och distraktorer byts per del.
+function mountClockReadPart() {
+    const task = state.clockTask;
+    const part = task.parts[task.partIdx];
+    const use24 = task.use24;
+    const ansStr = formatDigitalTime(part.ansH, part.ansM);
+
+    state.currentClock = { mode: 'read', h: task.h, m: task.m, ansStr, choices: clockTimeChoices(part.ansH, part.ansM, use24) };
+
+    document.getElementById('clock-mode-badge').textContent = `🕒 Klockslag (${timeOfDayName(part.ansH)})`;
+    document.getElementById('clock-question-text').textContent = part.qText;
+    document.getElementById('clock-svg-container').innerHTML = task.clockFace;
+    setHintSteps('clock', part.hints);
+    document.getElementById('clock-options').innerHTML = state.currentClock.choices.map((tStr, idx) => `
+        <button onclick="checkClockChoice(${idx})" class="btn-3d bg-white hover:bg-violet-50 border-3 border-violet-300 rounded-2xl py-4 font-display font-bold text-2xl text-slate-900">
+            ${tStr}
+        </button>
+    `).join('');
+    renderTaskProgress('clock', task);
+}
+
+export function clockNext() {
+    playSound('click');
+    if (taskNext('clock', generateClockQuestion) === 'advance') mountClockReadPart();
 }
 
 // Vanliga felsvar: fel timme, "över"↔"i"-spegling, halvtimmesfel.
@@ -484,9 +568,13 @@ export function checkClockChoice(idx) {
     if (!document.getElementById('clock-next-wrap').classList.contains('hidden')) return;
     const picked = state.currentClock.choices[idx];
     if (picked === state.currentClock.ansStr) {
-        addReward(1);
-        showFeedback('clock-feedback', true, `🎉 ${state.currentClock.ansLabel || `Rätt tid! Klockan är ${picked}`}!`);
-        document.getElementById('clock-next-wrap').classList.remove('hidden');
+        if (state.clockTask) {
+            taskPartCorrect('clock', state.clockTask, `🎉 ${state.currentClock.ansLabel || `Rätt tid! Klockan är ${picked}`}!`);
+        } else {
+            addReward(1);
+            showFeedback('clock-feedback', true, `🎉 ${state.currentClock.ansLabel || `Rätt tid! Klockan är ${picked}`}!`);
+            document.getElementById('clock-next-wrap').classList.remove('hidden');
+        }
     } else {
         resetStreak();
         const trapMsg = state.currentClock.trapFeedback && state.currentClock.trapFeedback[picked];

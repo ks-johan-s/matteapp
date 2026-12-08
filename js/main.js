@@ -114,7 +114,7 @@ document.addEventListener('keydown', (e) => {
         if (!document.getElementById('combo-next-wrap').classList.contains('hidden')) generateComboQuestion();
         else if (state.inputModes.combo === 'type') checkComboTyped();
     } else if (v === 'clock') {
-        if (!document.getElementById('clock-next-wrap').classList.contains('hidden')) generateClockQuestion();
+        if (!document.getElementById('clock-next-wrap').classList.contains('hidden')) clockNext();
         else if (state.inputModes.clock === 'type' && state.currentClock && state.currentClock.mode === 'convert') checkClockConvertTyped();
     } else if (v === 'scale') {
         if (!document.getElementById('scale-next-wrap').classList.contains('hidden')) generateScaleQuestion();
