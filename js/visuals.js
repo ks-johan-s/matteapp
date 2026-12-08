@@ -466,7 +466,7 @@ export function renderPieChartSVG(items, opts = {}) {
         `<div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-sm inline-block" style="background:${colors[i % colors.length]}"></span><span class="text-xs font-bold text-slate-700">${it.icon} ${it.label}</span></div>`
     ).join('');
     return `<div class="flex items-center justify-center gap-4 flex-wrap">
-        <svg width="${size}" height="${size}" viewBox="0 0 210 210" style="overflow:visible"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#f1f5f9"/>${slices}<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#334155" stroke-width="2"/></svg>
+        <svg viewBox="0 0 210 210" style="overflow:visible;width:min(280px,100%);height:auto"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#f1f5f9"/>${slices}<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#334155" stroke-width="2"/></svg>
         <div class="flex flex-col gap-1.5">${legend}</div>
     </div>`;
 }
@@ -516,7 +516,7 @@ export function renderLineChartSVG(title, points, opts = {}) {
         guides = `<line x1="${px(i).toFixed(1)}" y1="${py(p.val).toFixed(1)}" x2="${px(i).toFixed(1)}" y2="${chartBot}" stroke="#e11d48" stroke-width="2" stroke-dasharray="5 4" class="demo-pop"/>
                   <line x1="${px(i).toFixed(1)}" y1="${py(p.val).toFixed(1)}" x2="${chartLeft}" y2="${py(p.val).toFixed(1)}" stroke="#0284c7" stroke-width="2" stroke-dasharray="5 4" class="demo-pop" style="animation-delay:300ms"/>`;
     }
-    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="overflow:visible">
+    return `<svg viewBox="0 0 ${W} ${H}" style="overflow:visible;width:min(560px,100%);height:auto">
         <text x="${(W / 2).toFixed(0)}" y="16" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="13" fill="#334155">${title}</text>
         ${grid}
         ${guides}
@@ -586,7 +586,7 @@ export function renderMultiLineSVG(title, xMax, series, opts = {}) {
                   <circle cx="${px(x).toFixed(1)}" cy="${py(y).toFixed(1)}" r="7" fill="none" stroke="#e11d48" stroke-width="2.5"/>`;
     }
 
-    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="overflow:visible;max-width:100%">
+    return `<svg viewBox="0 0 ${W} ${H}" style="overflow:visible;width:min(560px,100%);height:auto">
         <text x="${(W / 2).toFixed(0)}" y="16" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="13" fill="#334155">${title}</text>
         ${grid}${xlab}
         <line x1="${chartLeft}" y1="${chartBot}" x2="${chartRight}" y2="${chartBot}" stroke="#475569" stroke-width="2"/>
@@ -596,7 +596,7 @@ export function renderMultiLineSVG(title, xMax, series, opts = {}) {
     </svg>`;
 }
 
-export function renderBarChartSVG(title, items, highlightIndices = [], showCompareBracket = false) {
+export function renderBarChartSVG(title, items, highlightIndices = [], showCompareBracket = false, opts = {}) {
     const maxVal = Math.max(...items.map(i => i.val));
     const step = maxVal > 20 ? 10 : (maxVal > 10 ? 5 : 2);
     const yMax = Math.ceil((maxVal + 1) / step) * step;
@@ -628,7 +628,7 @@ export function renderBarChartSVG(title, items, highlightIndices = [], showCompa
         barsHtml += `
             <g opacity="${opacity}">
                 <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="8" fill="${colors[idx % colors.length]}" />
-                <text x="${(bx + barW / 2).toFixed(1)}" y="${(by - 6).toFixed(1)}" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="13" fill="#0f172a">${it.val}</text>
+                ${opts.hideValues ? '' : `<text x="${(bx + barW / 2).toFixed(1)}" y="${(by - 6).toFixed(1)}" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="13" fill="#0f172a">${it.val}</text>`}
                 <text x="${(bx + barW / 2).toFixed(1)}" y="${chartBot + 18}" text-anchor="middle" font-size="15">${it.icon}</text>
                 <text x="${(bx + barW / 2).toFixed(1)}" y="${chartBot + 33}" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="11" fill="#334155">${it.label}</text>
             </g>
@@ -653,7 +653,7 @@ export function renderBarChartSVG(title, items, highlightIndices = [], showCompa
     }
 
     return `
-        <svg viewBox="0 0 390 198" class="w-full max-w-lg mx-auto bg-purple-50/40 rounded-2xl border border-purple-200 p-1">
+        <svg viewBox="0 0 390 198" class="w-full max-w-xl mx-auto bg-purple-50/40 rounded-2xl border border-purple-200 p-1">
             <text x="195" y="18" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="14" fill="#3b0764">${title}</text>
             ${gridHtml}
             <line x1="${chartLeft}" y1="${chartTop}" x2="${chartLeft}" y2="${chartBot}" stroke="#334155" stroke-width="2.5" />

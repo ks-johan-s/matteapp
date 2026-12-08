@@ -86,9 +86,14 @@ export function generateChartQuestion() {
 const PASS_LENGTH = 3;
 const PART_LETTERS = ['a', 'b', 'c', 'd', 'e'];
 
+// värdena skrivs ut ovanpå staplarna bara på Lätt — där är matchningen
+// etikett↔tal själva övningen. På Medel/Utmaning ska skalan användas.
+const barShowValues = () => state.difficulty === 'easy';
+const barOpts = () => ({ hideValues: !barShowValues() });
+
 function barPart(badge, qText, answer, hints, theme, items, extra) {
     return { badge, qText, answer, hints,
-        visual: renderBarChartSVG(theme.title, items),
+        visual: renderBarChartSVG(theme.title, items, [], false, barOpts()),
         extra: { kind: 'bar', ...(extra || {}) } };
 }
 
@@ -103,7 +108,7 @@ function buildBarTask(mode, theme, items) {
             `Hur många visar stapeln för ${target.label} (${target.icon})?`,
             target.val,
             [`<p>Hitta stapeln för <strong>${target.label} ${target.icon}</strong> och följ den streckade linjen rakt ut till siffrorna till vänster (ligger toppen mitt emellan två streck är det mitt emellan talen!):</p>
-              ${renderBarChartSVG(theme.title, items, [idx], false)}`,
+              ${renderBarChartSVG(theme.title, items, [idx], false, barOpts())}`,
              `<p>Stapeln för <strong>${target.label}</strong> visar <strong>${target.val}</strong>!</p>`],
             theme, items);
     };
@@ -118,7 +123,7 @@ function buildBarTask(mode, theme, items) {
             target.val,
             [`<p>Två steg i en fråga! Först: hitta vilken stapel som är <strong>${adj.toLowerCase()}</strong> — du behöver inte läsa av exakt, bara jämföra höjderna med ögat.</p>`,
              `<p>Den ${adj.toLowerCase()} stapeln är <strong>${target.label} ${target.icon}</strong>! Läs av den mot skalan: <strong>${target.val}</strong>!</p>
-              ${renderBarChartSVG(theme.title, items, [idx], false)}`],
+              ${renderBarChartSVG(theme.title, items, [idx], false, barOpts())}`],
             theme, items);
     };
 
@@ -140,7 +145,7 @@ function buildBarTask(mode, theme, items) {
             `Hur många fler valde ${high.label.toLowerCase()} (${high.icon}) än ${low.label.toLowerCase()} (${low.icon})?`,
             answer,
             [`<p><strong>Steg 1:</strong> Läs av båda staplarna: <strong>${high.label} = ${high.val}</strong> och <strong>${low.label} = ${low.val}</strong>:</p>
-              ${renderBarChartSVG(theme.title, items, [highIdx, lowIdx], true)}`,
+              ${renderBarChartSVG(theme.title, items, [highIdx, lowIdx], true, barOpts())}`,
              `<p><strong>Steg 2:</strong> Räkna ut skillnaden mellan dem:</p>
               <div class="my-2 flex items-center justify-center gap-2 font-display font-bold text-base">
                  <span>${high.val} − ${low.val}</span>
@@ -158,7 +163,7 @@ function buildBarTask(mode, theme, items) {
             `Hur många valde ${a.label.toLowerCase()} (${a.icon}) och ${b.label.toLowerCase()} (${b.icon}) tillsammans?`,
             answer,
             [`<p><strong>Steg 1:</strong> Läs av båda staplarna: <strong>${a.label} = ${a.val}</strong> och <strong>${b.label} = ${b.val}</strong>:</p>
-              ${renderBarChartSVG(theme.title, items, [i1, i2], true)}`,
+              ${renderBarChartSVG(theme.title, items, [i1, i2], true, barOpts())}`,
              `<p><strong>Steg 2:</strong> Lägg ihop dem — "tillsammans" betyder nästan alltid addition:</p>
               <div class="my-2 flex items-center justify-center gap-2 font-display font-bold text-base">
                  <span>${a.val} + ${b.val}</span>
