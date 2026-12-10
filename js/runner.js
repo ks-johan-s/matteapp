@@ -71,8 +71,20 @@ function genQuestion(mode, levelNum = 1, adapt = 1, difficulty = null, rand = Ma
             const a = 1 + Math.floor(rand() * 9), b = 1 + Math.floor(rand() * 9);
             return { text: `${a} + ${b}`, answer: a + b };
         }
-        const max = Math.max(6, Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost) * sc));
-        const a = 2 + Math.floor(rand() * max), b = 2 + Math.floor(rand() * max);
+        if (levelNum <= 6) {
+            // trappsteg: tvåsiffrigt + ental — tiotalsövergångar utan
+            // att båda termerna exploderar samtidigt
+            const capA = Math.round((lvl === 'easy' ? 25 : lvl === 'medium' ? 50 : 85) * Math.min(sc, 1.2));
+            const a = 12 + Math.floor(rand() * Math.max(8, capA - 11));
+            const b = 2 + Math.floor(rand() * 8);
+            return { text: `${a} + ${b}`, answer: a + b };
+        }
+        // nivå 7+: tvåsiffriga — taket växer mjukt per nivå istället
+        // för den tidigare branta 50%-steget
+        const base = lvl === 'easy' ? 20 : lvl === 'medium' ? 45 : 85;
+        const cap = Math.min(base * 1.8, base * (1 + (levelNum - 7) * 0.15));
+        const max = Math.max(12, Math.round(cap * sc));
+        const a = 10 + Math.floor(rand() * (max - 9)), b = 4 + Math.floor(rand() * (max - 3));
         return { text: `${a} + ${b}`, answer: a + b };
     }
     if (m === 'sub') {
@@ -81,8 +93,16 @@ function genQuestion(mode, levelNum = 1, adapt = 1, difficulty = null, rand = Ma
             const b = 1 + Math.floor(rand() * a); // 1..a — aldrig negativt svar
             return { text: `${a} − ${b}`, answer: a - b };
         }
-        const max = Math.max(7, Math.round((lvl === 'easy' ? 15 : lvl === 'medium' ? 60 : 200) * (1 + boost) * sc));
-        const a = 4 + Math.floor(rand() * max), b = 1 + Math.floor(rand() * a);
+        if (levelNum <= 6) {
+            const capA = Math.round((lvl === 'easy' ? 25 : lvl === 'medium' ? 50 : 85) * Math.min(sc, 1.2));
+            const a = 12 + Math.floor(rand() * Math.max(8, capA - 11));
+            const b = 2 + Math.floor(rand() * 8); // ental — alltid < a
+            return { text: `${a} − ${b}`, answer: a - b };
+        }
+        const base = lvl === 'easy' ? 20 : lvl === 'medium' ? 45 : 85;
+        const cap = Math.min(base * 1.8, base * (1 + (levelNum - 7) * 0.15));
+        const max = Math.max(13, Math.round(cap * sc));
+        const a = 12 + Math.floor(rand() * (max - 11)), b = 3 + Math.floor(rand() * (a - 3));
         return { text: `${a} − ${b}`, answer: a - b };
     }
     const cap = lvl === 'easy' ? 5 : lvl === 'medium' ? 10 : 12;
@@ -204,10 +224,16 @@ function tick() {
     const px0 = 170;
     const nearest = R.obstacles.find(o => !o.answered);
     const nearDist = nearest ? nearest.x - px0 : 9999;
-    const slowmo = nearest && nearDist < 280 && nearDist > -90 && !R.over;
-    const eff = R.speed * (slowmo ? 0.42 : 1);
+    let speedScale = 1;
+    if (nearest && nearDist < 340 && nearDist > -90 && !R.over) {
+        const t = Math.max(0, Math.min(1, (nearDist + 90) / 430));
+        speedScale = 0.55 + 0.45 * t; // glider mjukt 0.55 → 1.0
+    }
+    const slowmo = speedScale < 0.98;
+    const eff = R.speed * speedScale;
     R.slowmo = slowmo;
     R.dist += eff;
+    R.stride = (R.stride || 0) + eff * 0.07;
     for (const c of R.clouds) { c.x -= eff * 0.15; if (c.x < -120) c.x = R.w + 120; }
     // fåglar — liv i skyn
     if (R.birdTimer-- <= 0) {
@@ -1313,9 +1339,9 @@ function drawPlayer() {
         y = baseY + 4;
     } else {
         // springstuds
-        y = baseY - Math.abs(Math.sin(R.t * 0.16)) * 7;
-        squashY = 1 + Math.sin(R.t * 0.32) * 0.045;
-        squashX = 1 - Math.sin(R.t * 0.32) * 0.045;
+        y = baseY - Math.abs(Math.sin(R.stride || 0)) * 7;
+        squashY = 1 + Math.sin((R.stride || 0) * 2) * 0.045;
+        squashX = 1 - Math.sin((R.stride || 0) * 2) * 0.045;
     }
     ctx.save();
     ctx.translate(px, y - 46);
