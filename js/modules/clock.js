@@ -991,8 +991,9 @@ export function startSandboxChallenge() {
     const tm = CLOCK_WORD_MINS[randInt(0, CLOCK_WORD_MINS.length - 1)];
     const pm = Math.random() < 0.5;
     const dispH = pm ? (th === 12 ? 12 : th + 12) : (th === 12 ? 0 : th);
-    state.sandboxTarget = { h: th, m: tm, pm, dispStr: formatDigitalTime(dispH, tm) };
-    const label = Math.random() < 0.5 ? describeTimeInWords(th, tm) : state.sandboxTarget.dispStr;
+    const useWords = Math.random() < 0.5;
+    state.sandboxTarget = { h: th, m: tm, pm, dispStr: formatDigitalTime(dispH, tm), useWords };
+    const label = useWords ? describeTimeInWords(th, tm) : state.sandboxTarget.dispStr;
     document.getElementById('sandbox-target-banner').classList.remove('hidden');
     document.getElementById('sandbox-feedback').classList.add('hidden');
     document.getElementById('sandbox-target-text').textContent = `Ställ klockan på: ${label}`;
@@ -1000,16 +1001,29 @@ export function startSandboxChallenge() {
 
 export function checkSandboxTarget() {
     if (!state.sandboxTarget) return;
+    const tgt = state.sandboxTarget;
     const displayH = state.sandboxIsPM
         ? (state.sandboxHours === 12 ? 12 : state.sandboxHours + 12)
         : (state.sandboxHours === 12 ? 0 : state.sandboxHours);
     const curStr = formatDigitalTime(displayH, state.sandboxMinutes);
-    if (curStr === state.sandboxTarget.dispStr) {
+    // verbalt mål ("fem över halv två") = både FM och EM godkänt,
+    // digitalt mål ("13:35") = exakt dygnshalva krävs
+    const ok = tgt.useWords
+        ? (state.sandboxHours === tgt.h && state.sandboxMinutes === tgt.m)
+        : (curStr === tgt.dispStr);
+    if (ok) {
         addReward(2);
         showFeedback('sandbox-feedback', true, `🎉 Mitt i prick! Klockan visar ${curStr}!`);
     } else {
         resetStreak();
-        showFeedback('sandbox-feedback', false, `🤔 Klockan visar ${curStr} just nu (glöm inte FM/EM-knappen!). Prova igen!`);
+        // skräddarsydd ledtråd: stämmer tim+minut i tolvtimmarsvisningen
+        // men inte dygnshalvan är det just FM/EM som fattas
+        const rightTimeWrongHalf = !tgt.useWords
+            && state.sandboxHours === tgt.h && state.sandboxMinutes === tgt.m;
+        const hint = rightTimeWrongHalf
+            ? 'visarna står rätt — men kolla FM/EM-knappen!'
+            : (tgt.useWords ? 'titta på visarnas läge!' : 'glöm inte FM/EM-knappen!');
+        showFeedback('sandbox-feedback', false, `🤔 Klockan visar ${curStr} just nu — ${hint} Prova igen!`);
     }
 }
 
