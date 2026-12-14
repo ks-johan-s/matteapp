@@ -1000,9 +1000,10 @@ function applySandboxDrag(clientX, clientY) {
     const prevH = state.sandboxHours, prevM = state.sandboxMinutes;
     const { deg } = sandboxAngleFromEvent(svg, clientX, clientY);
     if (sandboxDragHand === 'hour') {
-        // timvisaren dras exakt — och minutvisaren följer i proportion,
-        // precis som en riktig klocka (halvvägs mellan två timmar = :30)
-        const total = Math.round((deg / 360) * 720) % 720; // minuter sen 12:00
+        // timvisaren dras i 5-minuterssteg — minutvisaren följer i
+        // proportion, precis som en riktig klocka. Snäppet gör grov-
+        // justeringen förlåtande; finjusteringen sker på minutvisaren.
+        const total = (Math.round((deg / 360) * 720 / 5) * 5) % 720; // minuter sen 12:00
         const hr = Math.floor(total / 60);
         state.sandboxHours = hr === 0 ? 12 : hr;
         state.sandboxMinutes = total % 60;
