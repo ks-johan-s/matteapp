@@ -898,7 +898,8 @@ export function describeTimeInWords(h, m) {
 export function renderSandboxClock() {
     const wrap = document.getElementById('sandbox-clock-wrap');
     if (!wrap) return;
-    wrap.innerHTML = renderClockSVG(state.sandboxHours, state.sandboxMinutes, 230, true);
+    const ghost = state.sandboxMeasure ? { h: state.sandboxMeasure.ghostH, m: state.sandboxMeasure.ghostM } : null;
+    wrap.innerHTML = renderClockSVG(state.sandboxHours, state.sandboxMinutes, 230, true, null, { ghost });
 
     const displayH = state.sandboxIsPM
         ? (state.sandboxHours === 12 ? 12 : state.sandboxHours + 12)
@@ -906,7 +907,78 @@ export function renderSandboxClock() {
     document.getElementById('sandbox-digital-display').textContent = formatDigitalTime(displayH, state.sandboxMinutes);
     document.getElementById('sandbox-words-display').textContent = describeTimeInWords(state.sandboxHours, state.sandboxMinutes);
 
+    updateSandboxMeasurePanel(displayH);
     attachSandboxDrag();
+}
+
+// ---------- Tidmätning: spökvisare + förfluten tid ----------
+// Eleven fryser starttiden som spökvisare och drar sen visarna framåt
+// (eller bakåt) — panelen visar hur lång tid som gått. Förfluten tid
+// ackumuleras ur varje liten visarrörelse, så flera varv runt urtavlan
+// räknas rätt.
+
+export function toggleSandboxMeasure() {
+    playSound('click');
+    if (state.sandboxMeasure) {
+        state.sandboxMeasure = null;
+    } else {
+        state.sandboxMeasure = { ghostH: state.sandboxHours, ghostM: state.sandboxMinutes, elapsed: 0 };
+    }
+    renderSandboxClock();
+}
+
+function verbalizeElapsed(totalMin) {
+    const sign = totalMin < 0 ? '−' : '+';
+    const abs = Math.abs(totalMin);
+    const h = Math.floor(abs / 60), m = abs % 60;
+    if (h === 0) return `${sign}${m} min`;
+    if (m === 0) return `${sign}${h} tim`;
+    return `${sign}${h} tim ${m} min`;
+}
+
+function verbalizeElapsedLong(totalMin) {
+    const abs = Math.abs(totalMin);
+    const h = Math.floor(abs / 60), m = abs % 60;
+    const parts = [];
+    if (h > 0) parts.push(h === 1 ? '1 timme' : `${h} timmar`);
+    if (m > 0) parts.push(m === 1 ? '1 minut' : `${m} minuter`);
+    const text = parts.length ? parts.join(' och ') : '0 minuter';
+    return totalMin < 0 ? `${text} bakåt i tiden` : (totalMin > 0 ? `${text} har gått` : 'ingen tid alls än — dra visarna!');
+}
+
+function updateSandboxMeasurePanel(displayH) {
+    const btn = document.getElementById('sandbox-measure-btn');
+    const panel = document.getElementById('sandbox-measure-panel');
+    if (!btn || !panel) return;
+    const meas = state.sandboxMeasure;
+    if (!meas) {
+        btn.innerHTML = '📏 Börja mäta tid härifrån';
+        btn.classList.remove('from-rose-500', 'to-rose-600');
+        panel.classList.add('hidden');
+        return;
+    }
+    btn.innerHTML = '✖️ Avsluta mätningen';
+    panel.classList.remove('hidden');
+    const ghostDispH = state.sandboxIsPM
+        ? (meas.ghostH === 12 ? 12 : meas.ghostH + 12)
+        : (meas.ghostH === 12 ? 0 : meas.ghostH);
+    document.getElementById('sandbox-measure-start').textContent = formatDigitalTime(ghostDispH, meas.ghostM);
+    document.getElementById('sandbox-measure-now').textContent = formatDigitalTime(displayH, state.sandboxMinutes);
+    document.getElementById('sandbox-measure-elapsed').textContent = verbalizeElapsed(meas.elapsed);
+    document.getElementById('sandbox-measure-verbal').textContent = verbalizeElapsedLong(meas.elapsed);
+}
+
+// Ackumulerar förfluten tid ur en visarrörelse. Diffen räknas i
+// tolvtimmarscykeln med minsta möjliga steg — små drag ackumuleras
+// korrekt även över flera varv.
+function sbTrackChange(prevH, prevM) {
+    if (!state.sandboxMeasure) return;
+    const prev = (prevH % 12) * 60 + prevM;
+    const cur = (state.sandboxHours % 12) * 60 + state.sandboxMinutes;
+    let diff = cur - prev;
+    if (diff > 360) diff -= 720;
+    if (diff < -360) diff += 720;
+    state.sandboxMeasure.elapsed += diff;
 }
 
 // Övningsklockans dragning. Dragläget måste ligga på modulnivå —
@@ -925,6 +997,7 @@ function sandboxAngleFromEvent(svg, clientX, clientY) {
 function applySandboxDrag(clientX, clientY) {
     const svg = document.getElementById('sandbox-clock-svg');
     if (!svg) return;
+    const prevH = state.sandboxHours, prevM = state.sandboxMinutes;
     const { deg } = sandboxAngleFromEvent(svg, clientX, clientY);
     if (sandboxDragHand === 'hour') {
         // timvisaren dras exakt — och minutvisaren följer i proportion,
@@ -941,6 +1014,7 @@ function applySandboxDrag(clientX, clientY) {
         else if (prevM <= 15 && mins >= 45) state.sandboxHours = state.sandboxHours === 1 ? 12 : state.sandboxHours - 1;
         state.sandboxMinutes = mins;
     }
+    sbTrackChange(prevH, prevM);
     renderSandboxClock();
 }
 
@@ -980,8 +1054,10 @@ export function adjustSandboxMinutes(delta) {
     let total = (state.sandboxHours % 12) * 60 + state.sandboxMinutes + delta;
     total = (total + 720) % 720;
     const nh = Math.floor(total / 60);
+    const prevH2 = state.sandboxHours, prevM2 = state.sandboxMinutes;
     state.sandboxHours = nh === 0 ? 12 : nh;
     state.sandboxMinutes = total % 60;
+    sbTrackChange(prevH2, prevM2);
     renderSandboxClock();
 }
 

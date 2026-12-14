@@ -407,6 +407,20 @@ export function renderClockSVG(hours, minutes, size = 190, interactive = false, 
           (focus === 'min' ? labelAt(minAngle, 'minuter', '#0284c7', size * 0.30) : '')
         : '';
 
+    // Spökvisare för tidmätningen: starttiden står kvar som grå streckade
+    // visare medan eleven drar de riktiga framåt/bakåt.
+    let ghostHtml = '';
+    if (interactive && opts.ghost) {
+        const gMinAngle = (opts.ghost.m / 60) * Math.PI * 2 - Math.PI / 2;
+        const gHourAngle = (((opts.ghost.h % 12) + opts.ghost.m / 60) / 12) * Math.PI * 2 - Math.PI / 2;
+        const ghx = cx + (r * 0.5) * Math.cos(gHourAngle), ghy = cy + (r * 0.5) * Math.sin(gHourAngle);
+        const gmx = cx + (r * 0.74) * Math.cos(gMinAngle), gmy = cy + (r * 0.74) * Math.sin(gMinAngle);
+        const dash = `${(size * 0.022).toFixed(1)} ${(size * 0.018).toFixed(1)}`;
+        ghostHtml = `
+            <line x1="${cx}" y1="${cy}" x2="${ghx.toFixed(1)}" y2="${ghy.toFixed(1)}" stroke="#94a3b8" stroke-width="${size * 0.036}" stroke-linecap="round" opacity="0.6" stroke-dasharray="${dash}" />
+            <line x1="${cx}" y1="${cy}" x2="${gmx.toFixed(1)}" y2="${gmy.toFixed(1)}" stroke="#94a3b8" stroke-width="${size * 0.024}" stroke-linecap="round" opacity="0.6" stroke-dasharray="${dash}" />`;
+    }
+
     return `
         <svg id="${interactive ? 'sandbox-clock-svg' : ''}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" class="drop-shadow-sm ${interactive ? 'cursor-pointer' : ''}"${(opts.handLabels || opts.allMinCounts || opts.minCounts) ? ' style="overflow:visible"' : ''}>
             <circle cx="${cx}" cy="${cy}" r="${r + 6}" fill="#7c3aed" />
@@ -414,6 +428,7 @@ export function renderClockSVG(hours, minutes, size = 190, interactive = false, 
             ${ticksHtml}
             ${numsHtml}
             ${minCountsHtml}
+            ${ghostHtml}
             ${interactive ? `
             <line x1="${cx}" y1="${cy}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="#e11d48" stroke-width="${size * 0.036}" stroke-linecap="round" opacity="${focus === 'min' ? 0.25 : 1}" />
             <circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="10" fill="#e11d48" fill-opacity="0.35" />
