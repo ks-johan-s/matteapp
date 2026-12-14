@@ -906,25 +906,65 @@ export function renderSandboxClock() {
     document.getElementById('sandbox-digital-display').textContent = formatDigitalTime(displayH, state.sandboxMinutes);
     document.getElementById('sandbox-words-display').textContent = describeTimeInWords(state.sandboxHours, state.sandboxMinutes);
 
+    attachSandboxDrag();
+}
+
+// Övningsklockans dragning. Dragläget måste ligga på modulnivå —
+// klockan renderas om vid varje rörelse, och en lokal variabel dör
+// direkt (det var buggen som gjorde att draget avbröts genast).
+let sandboxDragHand = null; // null | 'min' | 'hour'
+
+function sandboxAngleFromEvent(svg, clientX, clientY) {
+    const rect = svg.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    let deg = Math.atan2(clientY - cy, clientX - cx) * 180 / Math.PI + 90;
+    if (deg < 0) deg += 360;
+    return { deg, dist: Math.hypot(clientX - cx, clientY - cy), radius: rect.width / 2 };
+}
+
+function applySandboxDrag(clientX, clientY) {
     const svg = document.getElementById('sandbox-clock-svg');
     if (!svg) return;
-    let dragging = false;
-    const handleMove = (clientX, clientY) => {
-        const rect = svg.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const ang = Math.atan2(clientY - cy, clientX - cx) + Math.PI / 2;
-        const norm = (ang + Math.PI * 2) % (Math.PI * 2);
-        const mins = Math.round((norm / (Math.PI * 2)) * 60 / 5) * 5 % 60;
+    const { deg } = sandboxAngleFromEvent(svg, clientX, clientY);
+    if (sandboxDragHand === 'hour') {
+        // timvisaren dras exakt — och minutvisaren följer i proportion,
+        // precis som en riktig klocka (halvvägs mellan två timmar = :30)
+        const total = Math.round((deg / 360) * 720) % 720; // minuter sen 12:00
+        const hr = Math.floor(total / 60);
+        state.sandboxHours = hr === 0 ? 12 : hr;
+        state.sandboxMinutes = total % 60;
+    } else {
+        // minutvisaren: en-minutersprecision — mjukt, ingen 5-minuterssnäpp
+        const mins = Math.round(deg / 6) % 60;
         const prevM = state.sandboxMinutes;
         if (prevM >= 45 && mins <= 15) state.sandboxHours = (state.sandboxHours % 12) + 1;
-        if (prevM <= 15 && mins >= 45) state.sandboxHours = state.sandboxHours === 1 ? 12 : state.sandboxHours - 1;
+        else if (prevM <= 15 && mins >= 45) state.sandboxHours = state.sandboxHours === 1 ? 12 : state.sandboxHours - 1;
         state.sandboxMinutes = mins;
-        renderSandboxClock();
+    }
+    renderSandboxClock();
+}
+
+function attachSandboxDrag() {
+    const svg = document.getElementById('sandbox-clock-svg');
+    if (!svg) return;
+    svg.style.touchAction = 'none';
+    svg.style.cursor = 'grab';
+    svg.onpointerdown = (e) => {
+        // välj visare efter var greppet landar — samma logik som i
+        // "Ställ klockan": nära timvisaren + innanför dess längd = timmen
+        const { deg, dist, radius } = sandboxAngleFromEvent(svg, e.clientX, e.clientY);
+        const hourDeg = ((state.sandboxHours % 12) * 30 + state.sandboxMinutes * 0.5) % 360;
+        const minDeg = (state.sandboxMinutes * 6) % 360;
+        const angDiff = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+        const nearHour = angDiff(deg, hourDeg) < 22 && dist < radius * 0.62;
+        const nearMin = angDiff(deg, minDeg) < 22;
+        sandboxDragHand = (nearHour && !nearMin) ? 'hour' : 'min';
+        applySandboxDrag(e.clientX, e.clientY);
     };
-    svg.onpointerdown = (e) => { dragging = true; handleMove(e.clientX, e.clientY); };
-    window.onpointermove = (e) => { if (dragging) handleMove(e.clientX, e.clientY); };
-    window.onpointerup = () => { dragging = false; };
+    window.onpointermove = (e) => {
+        if (sandboxDragHand && state.clockSubMode === 'sandbox') applySandboxDrag(e.clientX, e.clientY);
+    };
+    window.onpointerup = () => { sandboxDragHand = null; };
 }
 
 export function setSandboxPM(isPM) {
