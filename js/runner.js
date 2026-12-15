@@ -112,6 +112,10 @@ function genQuestion(mode, levelNum = 1, adapt = 1, difficulty = null, rand = Ma
     return { text: `${a} × ${b}`, answer: a * b };
 }
 
+// test-/felsökningshjälp: läs åtkomst till spel-state (används av
+// ad-hoc browsertester, påverkar inte spelet)
+export function getRunnerState() { return R; }
+
 export function startRunner() {
     playSound('click');
     const overlay = document.getElementById('runner-overlay');
@@ -206,12 +210,17 @@ function spawnObstacle(x) {
         const idx = R.spawnIndex++;
         const rand = mulberry32((R.live.seed + idx * 1009 + 17) >>> 0);
         q = genQuestion(R.mode, 1 + Math.floor(idx / 4), 1, R.live.difficulty, rand);
-        kind = kinds[Math.floor(rand() * kinds.length)];
+        // liveloppet: hjärtchansen måste seedas den med — annars skulle
+        // spelarna få olika hinder-serier
+        kind = rand() < 0.14 ? 'heart' : kinds[Math.floor(rand() * kinds.length)];
     } else {
         q = genQuestion(R.mode, R.level, R.adapt);
-        kind = kinds[Math.floor(Math.random() * kinds.length)];
+        // solo: större chans när det går risigt — bounce-back-möjligheten
+        // dyker upp just då den behövs som mest
+        const heartChance = R.hearts <= 2 ? 0.38 : (R.hearts < 5 ? 0.2 : 0.12);
+        kind = Math.random() < heartChance ? 'heart' : kinds[Math.floor(Math.random() * kinds.length)];
     }
-    R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, w: 84, h: 74, kind });
+    R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, w: 84, h: 74, kind, bobT: Math.random() * 6 });
 }
 
 function tick() {
@@ -260,9 +269,33 @@ function tick() {
     // kollision?
     const px = R.px;
     for (const o of R.obstacles) {
-        if (!o.answered && !o.dashTarget && o.x < px + 40 && o.x > px - 90) {
+        if (o.kind === 'heart') {
+            // hjärtat kan aldrig skada — missar man det svävar det bara
+            // vidare upp i skyn (ingen förlorad tid att svara mer på)
+            if (!o.answered && o.x < px - 90) {
+                o.answered = true;
+                o.flyAway = true;
+                R.feedback = { text: '💨 Hjärtat flög förbi…', life: 55, color: '#94a3b8' };
+            }
+        } else if (!o.answered && !o.dashTarget && o.x < px + 40 && o.x > px - 90) {
             // träff! fel svar eller inget svar alls
             hitObstacle(o, false);
+        }
+        // fångat hjärta sugs mot räven och ploppar i en hjärtexplosion
+        if (o.magnet) {
+            o.x += (px - o.x) * 0.16;
+            o.yOff = (o.yOff || 0) + (302 - (255 + (o.yOff || 0))) * 0.16;
+            if (Math.abs(px - o.x) < 26) {
+                o.gone = true;
+                burst(px, 290, '#f43f5e', 16);
+                burst(px + 14, 270, '#fda4af', 10);
+                playSound('correct');
+            }
+        }
+        if (o.flyAway) {
+            o.yOff = (o.yOff || 0) - 2.2;
+            o.fade = (o.fade ?? 1) - 0.025;
+            if (o.fade <= 0) o.gone = true;
         }
     }
     R.obstacles = R.obstacles.filter(o => o.x > -140 && !o.gone);
@@ -329,10 +362,19 @@ function clearObstacle(o) {
     R.typed = '';
     renderNumpad();
     playSound('correct');
-    // räven skyndar sig fram mot hindret och hoppar över det!
-    R.dash = { phase: 'run', o };
-    o.dashTarget = true;
     let praise = ['Kanon!', 'Snyggt!', 'Flygande!', 'Klockrent!', 'Blixtsnabbt!'][Math.floor(Math.random() * 5)];
+    if (o.kind === 'heart') {
+        // inget hinder att hoppa över — hjärtat dras magnetiskt till
+        // räven istället, och läker ett slag (eller ger extrapoäng)
+        o.magnet = true;
+        const healed = R.hearts < 5;
+        R.hearts = Math.min(5, R.hearts + 1);
+        praise = healed ? `❤️ +1 hjärta — ${praise.toLowerCase()}` : `❤️ Fulla hjärtan — extrabonus!`;
+    } else {
+        // räven skyndar sig fram mot hindret och hoppar över det!
+        R.dash = { phase: 'run', o };
+        o.dashTarget = true;
+    }
     if (R.live) {
         // Tidigt svar ger lite mer, streak ger mest — men allt är positivt
         // förstärkande. Krascher kostar hjärtan, inte minuspoäng.
@@ -1256,6 +1298,60 @@ function draw() {
 function drawObstacle(o) {
     const { ctx } = R;
     const baseY = 372;
+
+    // 💗 flygande hjärta — svävar i hopp-höjd med flaxande vingar,
+    // frågan sitter i en liten sky under. Ingen kropp att kollidera
+    // med: missar man det flyger det bara förbi.
+    if (o.kind === 'heart') {
+        const bob = Math.sin(R.t * 0.09 + o.bobT * 60) * 7;
+        const hy = 255 + bob + (o.yOff || 0);
+        ctx.save();
+        ctx.translate(o.x, hy);
+        if (o.fade != null) ctx.globalAlpha = Math.max(0, o.fade);
+        // slow-mo-glöd även för hjärtat
+        if (R.slowmo && !o.answered) {
+            ctx.save();
+            ctx.shadowColor = 'rgba(244, 63, 94, 0.85)';
+            ctx.shadowBlur = 20;
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.18)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 44, 0, 7);
+            ctx.fill();
+            ctx.restore();
+        }
+        // vingar — två vita ellipser som flaxar i motfas
+        const flap = Math.sin(R.t * 0.35 + o.bobT * 30) * 0.55;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        for (const side of [-1, 1]) {
+            ctx.save();
+            ctx.translate(side * 16, -12);
+            ctx.rotate(side * (-0.5 - flap * 0.5));
+            ctx.beginPath();
+            ctx.ellipse(side * 10, -6, 14, 7, side * -0.4, 0, 7);
+            ctx.fill();
+            ctx.restore();
+        }
+        // hjärtat
+        ctx.font = '40px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#be123c';
+        ctx.fillText('❤️', 0, 14);
+        // frågan i en liten sky under hjärtat
+        ctx.font = '900 19px system-ui';
+        const tw = ctx.measureText(o.q.text).width + 22;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-tw / 2, 24, tw, 30, 15);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.fillText(o.q.text, 0, 46);
+        ctx.restore();
+        return;
+    }
+
     // stock-liknande stenblock
     ctx.save();
     ctx.translate(o.x, baseY - o.h);
