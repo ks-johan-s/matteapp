@@ -59,50 +59,50 @@ function saveRunnerHighscore(mode, result) {
 
 // addition/subtraktion innehåller bara ental (1–9) de första nivåerna —
 // mjukstart oavsett svårighetsgrad, exakt som i övningarna
-const SINGLE_DIGIT_LEVELS = 3;
+
+// Nivåtrappan för +/−: varje nivå har sina EGNA tak, så stegen blir
+// många och små istället för de gamla platta banden (nivå 1–3 var
+// identiska, sen kom en klippa rakt in i 100% tvåsiffrigt).
+// Nivå 1: ental till 6. Nivå 2: ental till 9. Nivå 3: tonårstal +
+// ental. Nivå 4: båda sidor upp till 15. Sen växer taken mjukt.
+function ladderCaps(levelNum) {
+    if (levelNum <= 1) return { capA: 6, capB: 6, minA: 1, minB: 1 };
+    if (levelNum === 2) return { capA: 9, capB: 9, minA: 1, minB: 1 };
+    if (levelNum === 3) return { capA: 15, capB: 9, minA: 7, minB: 2 };
+    if (levelNum === 4) return { capA: 15, capB: 15, minA: 8, minB: 5 };
+    if (levelNum === 5) return { capA: 20, capB: 15, minA: 10, minB: 5 };
+    if (levelNum === 6) return { capA: 25, capB: 20, minA: 12, minB: 8 };
+    // nivå 7+: exponentiell men mjuk tillväxt — ~13% per nivå
+    const g = Math.pow(1.13, levelNum - 6);
+    return {
+        capA: Math.min(99, Math.round(25 * g)),
+        capB: Math.min(99, Math.round(20 * g)),
+        minA: 12, minB: 8
+    };
+}
 
 function genQuestion(mode, levelNum = 1, adapt = 1, difficulty = null, rand = Math.random) {
     const lvl = difficulty || state.difficulty || 'easy';
-    const boost = (levelNum - 1) * 0.5; // varje nivå höjer taket
-    const sc = adapt; // adaptiv live-svårighet: 0.4 (mycket enklare) – 1.6
+    const sc = adapt; // adaptiv svårighet: 0.4 (mycket enklare) – 1.6
     const m = mode === 'mix' ? ['add', 'sub', 'mult'][Math.floor(rand() * 3)] : mode;
-    if (m === 'add') {
-        if (levelNum <= SINGLE_DIGIT_LEVELS) {
-            const a = 1 + Math.floor(rand() * 9), b = 1 + Math.floor(rand() * 9);
+    if (m === 'add' || m === 'sub') {
+        // svårighetsvalet modulerar taken måttligt — trappans form
+        // är densamma för alla, bara lite brantare eller mildare
+        const dscale = lvl === 'easy' ? 1 : lvl === 'medium' ? 1.2 : 1.4;
+        const { capA, capB, minA, minB } = ladderCaps(levelNum);
+        const cA = Math.max(minA + 1, Math.round(capA * dscale * sc));
+        const cB = Math.max(minB + 1, Math.round(capB * dscale * sc));
+        if (m === 'add') {
+            const a = minA + Math.floor(rand() * (cA - minA + 1));
+            const b = minB + Math.floor(rand() * (cB - minB + 1));
             return { text: `${a} + ${b}`, answer: a + b };
         }
-        if (levelNum <= 6) {
-            // trappsteg: tvåsiffrigt + ental — tiotalsövergångar utan
-            // att båda termerna exploderar samtidigt
-            const capA = Math.round((lvl === 'easy' ? 25 : lvl === 'medium' ? 50 : 85) * Math.min(sc, 1.2));
-            const a = 12 + Math.floor(rand() * Math.max(8, capA - 11));
-            const b = 2 + Math.floor(rand() * 8);
-            return { text: `${a} + ${b}`, answer: a + b };
-        }
-        // nivå 7+: tvåsiffriga — taket växer mjukt per nivå istället
-        // för den tidigare branta 50%-steget
-        const base = lvl === 'easy' ? 20 : lvl === 'medium' ? 45 : 85;
-        const cap = Math.min(base * 1.8, base * (1 + (levelNum - 7) * 0.15));
-        const max = Math.max(12, Math.round(cap * sc));
-        const a = 10 + Math.floor(rand() * (max - 9)), b = 4 + Math.floor(rand() * (max - 3));
-        return { text: `${a} + ${b}`, answer: a + b };
-    }
-    if (m === 'sub') {
-        if (levelNum <= SINGLE_DIGIT_LEVELS) {
-            const a = 2 + Math.floor(rand() * 8); // 2–9
-            const b = 1 + Math.floor(rand() * a); // 1..a — aldrig negativt svar
-            return { text: `${a} − ${b}`, answer: a - b };
-        }
-        if (levelNum <= 6) {
-            const capA = Math.round((lvl === 'easy' ? 25 : lvl === 'medium' ? 50 : 85) * Math.min(sc, 1.2));
-            const a = 12 + Math.floor(rand() * Math.max(8, capA - 11));
-            const b = 2 + Math.floor(rand() * 8); // ental — alltid < a
-            return { text: `${a} − ${b}`, answer: a - b };
-        }
-        const base = lvl === 'easy' ? 20 : lvl === 'medium' ? 45 : 85;
-        const cap = Math.min(base * 1.8, base * (1 + (levelNum - 7) * 0.15));
-        const max = Math.max(13, Math.round(cap * sc));
-        const a = 12 + Math.floor(rand() * (max - 11)), b = 3 + Math.floor(rand() * (a - 3));
+        // subtraktion: samma tak, men alltid positiva svar — b dras
+        // i [1, min(cB, a−1)] så det aldrig blir negativt
+        const aMin = Math.max(2, minA);
+        const a = aMin + Math.floor(rand() * (cA - aMin + 1));
+        const hiB = Math.max(1, Math.min(cB, a - 1));
+        const b = 1 + Math.floor(rand() * hiB);
         return { text: `${a} − ${b}`, answer: a - b };
     }
     const cap = lvl === 'easy' ? 5 : lvl === 'medium' ? 10 : 12;
@@ -263,9 +263,12 @@ function spawnObstacle(x) {
         // Därför seedas varje hinder utifrån sin ordning — inte av spelarens
         // adaptiva svårighet, som annars skulle dra iväg åt olika håll.
         const rand = mulberry32((R.live.seed + idx * 1009 + 17) >>> 0);
-        if (star) q = genQuestion(R.mode, Math.max(1, Math.floor(idx / 4) - 1), 0.8, R.live.difficulty, rand);
-        else if (mini) q = genMiniQuestion(R.mode, rand, 1 + Math.floor(idx / 4));
-        else q = genQuestion(R.mode, 1 + Math.floor(idx / 4), 1, R.live.difficulty, rand);
+        // positionsnivån växer 1 steg per 5 hinder — lite mjukare än förut,
+        // eftersom varje nivå numera har ett eget, märkbart tak
+        const posLevel = 1 + Math.floor(idx / 5);
+        if (star) q = genQuestion(R.mode, Math.max(1, posLevel - 1), 0.8, R.live.difficulty, rand);
+        else if (mini) q = genMiniQuestion(R.mode, rand, posLevel);
+        else q = genQuestion(R.mode, posLevel, 1, R.live.difficulty, rand);
         // liveloppet: hjärtchansen måste seedas den med — annars skulle
         // spelarna få olika hinder-serier. Turboplatserna är seriens
         // egendom — där kommer aldrig hjärtan.
