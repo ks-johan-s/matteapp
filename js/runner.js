@@ -32,13 +32,21 @@ function normalizeRunnerRecord(value) {
     return rec.meters > 0 ? rec : null;
 }
 
+// highscore sparas per räknesätt OCH inmatningsläge — alternativläget
+// är igenkänning, inte produktion, så dess rekord räknas som sina egna
+function hsKey(mode) {
+    return localStorage.getItem('runnerInputMode') === 'choice' ? mode + ':val' : mode;
+}
+
 function loadRunnerHighscores() {
     try {
         const parsed = JSON.parse(localStorage.getItem(RUNNER_HS_KEY) || '{}');
         const out = {};
-        for (const mode of Object.keys(MODES)) {
-            const rec = normalizeRunnerRecord(parsed?.[mode]);
-            if (rec) out[mode] = rec;
+        for (const key of Object.keys(parsed || {})) {
+            const base = key.replace(/:val$/, '');
+            if (!MODES[base]) continue;
+            const rec = normalizeRunnerRecord(parsed[key]);
+            if (rec) out[key] = rec;
         }
         return out;
     } catch (e) {
@@ -48,10 +56,11 @@ function loadRunnerHighscores() {
 
 function saveRunnerHighscore(mode, result) {
     const scores = loadRunnerHighscores();
-    const previous = scores[mode] || null;
+    const key = hsKey(mode);
+    const previous = scores[key] || null;
     const isRecord = result.meters > 0 && (!previous || result.meters > previous.meters || (result.meters === previous.meters && result.level > previous.level));
     if (isRecord) {
-        scores[mode] = result;
+        scores[key] = result;
         try { localStorage.setItem(RUNNER_HS_KEY, JSON.stringify(scores)); } catch (e) {}
     }
     return { previous, isRecord, record: isRecord ? result : previous };
@@ -59,6 +68,66 @@ function saveRunnerHighscore(mode, result) {
 
 // addition/subtraktion innehåller bara ental (1–9) de första nivåerna —
 // mjukstart oavsett svårighetsgrad, exakt som i övningarna
+
+// 🔲 Alternativlägets distraktorer — kvaliteten sitter i att felen
+// är PLAUSIBLA och varierade: ett strukturfel (den klassiska missen
+// för räknesättet), ett nära-räknat fel och ett medelavståndsfel.
+// Elimination ska kräva matematik, inte bara avståndskoll.
+function genOptions(q, rand) {
+    const c = q.answer;
+    const structural = [];
+    const addM = q.text.match(/^(\d+) \+ (\d+)$/);
+    const subM = q.text.match(/^(\d+) − (\d+)$/);
+    const mulM = q.text.match(/^(\d+) × (\d+)$/);
+    if (addM) {
+        const a = +addM[1], b = +addM[2];
+        const big = Math.max(a, b), small = Math.min(a, b);
+        // den klassiska: glömd tio vid tiolägesbrygga (8+5 → 3 istället för 13)
+        if ((big % 10) + small > 10 && c - 10 > 0) structural.push(c - 10);
+        if (big >= 10) structural.push(c - 5, c + 5); // platsvärdesröra vid tvåsiffrigt
+    } else if (subM) {
+        const a = +subM[1], b = +subM[2];
+        // feloperation: adderat istället för subtraherat
+        if (a + b <= 99 && a + b !== c) structural.push(a + b);
+        // tiofel i bryggan
+        if (c + 10 !== a + b) structural.push(c + 10);
+    } else if (mulM) {
+        const a = +mulM[1], b = +mulM[2];
+        const big = Math.max(a, b);
+        // off-by-one-grupp: 3×4 misstaget som 2×4 eller 4×4 — DEN klassiska
+        if (c - big > 0) structural.push(c - big);
+        structural.push(c + big);
+    }
+    // unika, giltiga, inte rätt svar
+    const struktur = [...new Set(structural)].filter(v => v > 0 && v !== c);
+    // blanda strukturfelen seeded/blandat
+    for (let i = struktur.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [struktur[i], struktur[j]] = [struktur[j], struktur[i]];
+    }
+    const picked = [];
+    // plats 1: ett strukturfel om det finns
+    if (struktur.length) picked.push(struktur[0]);
+    // plats 2: nära-räknat (±1/±2) — det vanligaste fallet av alla
+    for (const d of [1, -1, 2, -2]) {
+        if (picked.length >= 2) break;
+        const v = c + d;
+        if (v >= 0 && !picked.includes(v) && v !== c) picked.push(v);
+    }
+    // plats 3: medelavstånd eller ytterligare struktur — spridning!
+    for (const v of [...struktur.slice(1), c + 3, c - 3, c + 5, c - 5, c + 4, c - 4]) {
+        if (picked.length >= 3) break;
+        if (v >= 0 && v !== c && !picked.includes(v)) picked.push(v);
+    }
+    let filler = c + 6;
+    while (picked.length < 3) { if (filler !== c && !picked.includes(filler)) picked.push(filler); filler++; }
+    const opts = [...picked.slice(0, 3), c];
+    for (let i = opts.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [opts[i], opts[j]] = [opts[j], opts[i]];
+    }
+    return opts;
+}
 
 // 💡 Scaffoldade tips — ZPD-ställningen. Upprepade fel på samma
 // hinder betyder att frågan ligger utanför elevens zon; tipset ger
@@ -177,6 +246,12 @@ function runnerChar() {
     const c = localStorage.getItem('runnerChar') || '🦊';
     return RUNNER_CHARS.includes(c) ? c : '🦊';
 }
+export function runnerInputMode(m) {
+    localStorage.setItem('runnerInputMode', m === 'choice' ? 'choice' : 'write');
+    playSound('click');
+    showRunnerMenu();
+}
+
 export function runnerPickChar(c) {
     if (!RUNNER_CHARS.includes(c)) return;
     localStorage.setItem('runnerChar', c);
@@ -242,18 +317,35 @@ function showRunnerMenu() {
                 `<button onclick="runnerPickChar('${c}')" class="text-3xl w-12 h-12 rounded-xl transition-all ${c === cur ? 'bg-amber-300/90 scale-110 shadow-lg ring-2 ring-amber-200' : 'bg-white/10 hover:bg-white/25'}">${c}</button>`
             ).join('') + '</div>';
     }
+    // inmatningsläge: skriv själv eller välj bland fyra rimliga
+    // alternativ. Alternativläget är solo-only — i livelopp skulle
+    // igenkänning kontra produktion vara en orättvis asymmetri.
+    const modeEl = document.getElementById('runner-inputmode');
+    if (modeEl) {
+        const choice = localStorage.getItem('runnerInputMode') === 'choice';
+        modeEl.innerHTML = '<div class="text-sky-200 font-bold text-xs mb-1.5 uppercase tracking-wide">Svara genom att</div>' +
+            '<div class="flex gap-2 justify-center">' +
+            `<button onclick="runnerInputMode('write')" class="px-4 py-2 rounded-xl font-bold text-sm transition-all ${!choice ? 'bg-amber-300/90 text-slate-900 shadow-lg ring-2 ring-amber-200' : 'bg-white/10 text-white hover:bg-white/25'}">✍️ Skriva svaret</button>` +
+            `<button onclick="runnerInputMode('choice')" class="px-4 py-2 rounded-xl font-bold text-sm transition-all ${choice ? 'bg-amber-300/90 text-slate-900 shadow-lg ring-2 ring-amber-200' : 'bg-white/10 text-white hover:bg-white/25'}">🔲 Välja alternativ</button>` +
+            '</div>';
+    }
     document.getElementById('runner-modes').innerHTML = Object.entries(MODES).map(([k, m]) =>
         `<button onclick="runnerGo('${k}')" class="runner-mode-btn">${m.icon}<span>${m.label}</span></button>`).join('') +
         `<button onclick="openRunnerLiveLobby()" class="runner-mode-btn runner-mode-live">⚡<span>Live-race</span></button>`;
     const scores = loadRunnerHighscores();
     const rows = Object.entries(MODES).map(([key, m]) => {
         const rec = scores[key];
-        return `<div class="flex items-center justify-between gap-2 bg-slate-950/20 rounded-xl px-2.5 py-2">
-            <span class="text-sky-100 font-bold text-xs">${m.icon} ${m.label}</span>
-            ${rec
-                ? `<span class="text-white font-black text-xs whitespace-nowrap">${rec.meters} m • nivå ${rec.level}</span>`
-                : '<span class="text-sky-300/80 font-bold text-xs">Inget än</span>'}
-        </div>`;
+        const recVal = scores[key + ':val'];
+        const cell = (r) => r
+            ? `<span class="text-white font-black text-xs whitespace-nowrap">${r.meters} m • nivå ${r.level}</span>`
+            : '<span class="text-sky-300/80 font-bold text-xs">Inget än</span>';
+        const writeRow = `<div class="flex items-center justify-between gap-2 bg-slate-950/20 rounded-xl px-2.5 py-2">
+            <span class="text-sky-100 font-bold text-xs">${m.icon} ${m.label}</span>${cell(rec)}</div>`;
+        // alternativ-raden syns bara om det finns ett rekord i den —
+        // annars skulle panelen dubbleras av tomma rader
+        const valRow = recVal ? `<div class="flex items-center justify-between gap-2 bg-slate-950/20 rounded-xl px-2.5 py-2">
+            <span class="text-sky-100 font-bold text-xs">${m.icon} ${m.label} 🔲</span>${cell(recVal)}</div>` : '';
+        return writeRow + valRow;
     }).join('');
     const legacyBest = Number(localStorage.getItem('runnerBest') || 0);
     document.getElementById('runner-best').innerHTML = `
@@ -278,7 +370,8 @@ export function runnerGo(mode, liveSetup = null) {
         speed: 2.3, dist: 0, t: 0,
         hearts: 5, streak: 0, best: 0, cleared: 0, resolved: 0, hits: 0, spawnIndex: 0, miniSeed: Math.floor(Math.random() * 1e9),
         level: 1, inLevel: 0, need: 4, levelBannerT: 0, adapt: 0.55,
-        recordMeters: (loadRunnerHighscores()[mode] || {}).meters || 0, recordBeaten: false,
+        recordMeters: (loadRunnerHighscores()[hsKey(mode)] || {}).meters || 0, recordBeaten: false,
+        choiceMode: !liveSetup && localStorage.getItem('runnerInputMode') === 'choice',
         obstacles: [], particles: [], birds: [], birdTimer: 120, rockets: [], fireworkShow: null, lastHeartSpawn: -9, flames: [],
         clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
         playerY: 0, jumpT: -1, stumbleT: 0, recoverT: 0, px: 170, dash: null,
@@ -363,11 +456,11 @@ function spawnObstacle(x) {
         R.feedback = { text: '⚡ Turbosträcka — klara alla tre för rushstjärnan!', life: 90, color: '#f59e0b' };
     }
     if (star) {
-        R.obstacles.push({ x: x ?? R.w + 100, q, answered: broken, w: 84, h: 74, kind: 'star', star: true, streakStar: true, dead: broken, block, bobT: Math.random() * 6 });
+        R.obstacles.push({ x: x ?? R.w + 100, q, answered: broken, w: 84, h: 74, kind: 'star', star: true, streakStar: true, dead: broken, block, bobT: Math.random() * 6, ...(R.choiceMode ? { options: genOptions(q, Math.random) } : {}) });
         return;
     }
     const dims = mini ? { w: 56, h: 46 } : { w: 84, h: 74 };
-    R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, ...dims, kind, mini, block, bobT: Math.random() * 6 });
+    R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, ...dims, kind, mini, block, bobT: Math.random() * 6, ...(R.choiceMode ? { options: genOptions(q, Math.random) } : {}) });
 }
 function tick() {
     if (R.over) return;
@@ -482,6 +575,7 @@ function tick() {
     if (R.live) tickRunnerOpponent();
     if (R.levelBannerT > 0) R.levelBannerT -= 1;
     if (R.recoverT > 0) R.recoverT -= 1;
+    if (R.choiceMode && answerTarget() !== R._choiceFor) renderNumpad();
     // ingen paus vid nivåkiftet — firandet händer i bakgrunden medan
     // räven springer vidare. Flödet är själva belöningen i en runner.
     for (const o of R.obstacles) o.x -= eff;
@@ -1438,9 +1532,31 @@ function drawRunnerLiveScoreboard() {
 
 /* ---------- input ---------- */
 
-function renderNumpad() {
+// närmaste obesvarade hinder som väntar på svar — samma urval som
+// submitAnswer, så knapparna alltid speglar det hindret man möter
+function answerTarget() {
+    return R ? R.obstacles.find(o => !o.answered) : null;
+}
+
+export function renderNumpad() {
     const el = document.getElementById('runner-numpad');
     if (!el || !R) return;
+    if (R.choiceMode) {
+        // alternativläget: fyra stora plausibla val. Ett fel tryck är
+        // en miss — annars skulle man kunna trycka på alla fyra.
+        const o = answerTarget();
+        R._choiceFor = o || null;
+        if (!o || !o.options) {
+            el.innerHTML = '<div class="runner-typed">&nbsp;</div>';
+            return;
+        }
+        el.innerHTML = `
+            <div class="text-sky-100 font-bold text-center text-sm mb-1.5">Välj rätt svar — fel tryck kostar ett hjärta!</div>
+            <div class="runner-choice-keys">
+                ${o.options.map((v, i) => `<button onclick="runnerPick(${i})" class="runner-key runner-choice-key">${v}</button>`).join('')}
+            </div>`;
+        return;
+    }
     el.innerHTML = `
         <div class="runner-typed">${R.typed || '&nbsp;'}</div>
         <div class="runner-keys">
@@ -1449,6 +1565,17 @@ function renderNumpad() {
             <button onclick="runnerKey(0)" class="runner-key">0</button>
             <button onclick="runnerKey('go')" class="runner-key runner-key-go">➜</button>
         </div>`;
+}
+
+// 🔲 alternativlägets inmatning. Rätt val = som ett rätt svar. Fel
+// val = en miss med kraschkonsekvens direkt — elimineringsmetoden
+// är död, varje tryck måste vara genomtänkt.
+export function runnerPick(i) {
+    if (!R || R.over || !R.choiceMode) return;
+    const o = answerTarget();
+    if (!o || !o.options) return;
+    if (o.options[i] === o.q.answer) clearObstacle(o);
+    else hitObstacle(o, true);
 }
 
 export function runnerKey(k) {

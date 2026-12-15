@@ -2086,6 +2086,24 @@ body.focus-mode-active #olle-guide {
 }
 .runner-key:active { transform: translateY(2px) scale(0.96); box-shadow: none; }
 .runner-key-go { background: linear-gradient(160deg, #4ade80, #16a34a); color: white; border-color: #15803d; box-shadow: 0 3px 0 #14532d; }
+/* alternativlägets fyra valknappar — stora pekmål med luft mellan */
+.runner-choice-keys {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(72px, 110px));
+    gap: 10px;
+    justify-content: center;
+}
+.runner-choice-key {
+    height: 62px;
+    font-size: 27px;
+    background: linear-gradient(160deg, #fff, #fde68a);
+    border-color: #f59e0b;
+    color: #78350f;
+    box-shadow: 0 3px 0 #d97706;
+}
+@media (max-width: 520px) {
+    .runner-choice-keys { grid-template-columns: repeat(2, minmax(90px, 1fr)); }
+}
 .runner-key-fn { background: linear-gradient(160deg, #fca5a5, #ef4444); color: white; border-color: #b91c1c; box-shadow: 0 3px 0 #7f1d1d; }
 .runner-btn-primary {
     background: linear-gradient(160deg, #4ade80, #16a34a);
