@@ -333,7 +333,10 @@ function tick() {
     // eleven samlar sig. Zonen av proximal utveckling, i fartform.
     if (R.recoverT > 0) {
         const rec = 1 - R.recoverT / 160; // 0 vid smällen → 1 när återhämtad
-        target *= 0.55 + 0.45 * rec;
+        // botten djupnar per staplad miss: 55% → 46% → 38% som mest —
+        // en miss är en snubbel, flera i rad är ett verkligt behov av ro
+        const floorScale = Math.max(0.38, 0.55 - ((R.dip || 1) - 1) * 0.085);
+        target *= floorScale + (1 - floorScale) * rec;
     }
     R.speed += (target - R.speed) * 0.08;
     // slow-mo: obesvarat hinder nära? ge eleven tid att tänka — världen saktar in
@@ -561,6 +564,9 @@ function hitObstacle(o, wasWrong) {
     R.resolved += 1;
     R.hits += 1;
     R.stumbleT = 30;
+    // staplade dipp: varje ny miss utan ett rätt svar emellan fördjupar
+    // inbromsningen — men aldrig under golvet, spelet ska inte frysa
+    R.dip = Math.min(3, (R.dip || 0) + 1);
     R.recoverT = 160; // snubbeldippen — djup andhämtning efter träffen
     R.shakeT = 18;
     R.typed = '';
@@ -593,6 +599,7 @@ function breakTurbo(block) {
 function clearObstacle(o) {
     o.answered = true;
     o.clearedByDash = true;
+    R.dip = 0; // ett rätt svar bryter miss-serien — dippen får inte fördjupas mer
     R.streak += 1;
     R.cleared += 1;
     R.resolved += 1;
