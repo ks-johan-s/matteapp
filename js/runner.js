@@ -224,7 +224,7 @@ export function runnerGo(mode, liveSetup = null) {
         speed: 2.3, dist: 0, t: 0,
         hearts: 5, streak: 0, best: 0, cleared: 0, resolved: 0, hits: 0, spawnIndex: 0, miniSeed: Math.floor(Math.random() * 1e9),
         level: 1, inLevel: 0, need: 4, levelBannerT: 0, adapt: 0.55,
-        obstacles: [], particles: [], birds: [], birdTimer: 120,
+        obstacles: [], particles: [], birds: [], birdTimer: 120, rockets: [], fireworkShow: null, lastHeartSpawn: -9,
         clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
         playerY: 0, jumpT: -1, stumbleT: 0, px: 170, dash: null,
         typed: '', feedback: null, over: false, shakeT: 0,
@@ -288,14 +288,20 @@ function spawnObstacle(x) {
         // solo: större chans när det går risigt — bounce-back-möjligheten
         // dyker upp just då den behövs som mest
         const heartChance = R.hearts <= 2 ? 0.38 : (R.hearts < 5 ? 0.2 : 0.12);
+        // hjärtan får aldrig ligga tätt: minst fyra hinder mellan
+        // hjärtspawnerna, annars klumpar de ihop sig till rena
+        // räddningspatruller. Chansen ovan bestämmer om platsen
+        // utnyttjas — avståndet bestämmer om den får finnas.
+        const heartGapOk = idx - R.lastHeartSpawn >= 4;
         // solo-stjärnor kan också dyka upp fristående, precis som
         // hjärtan — ren bonuschans med samma regel: ett försök,
         // sen är den borta. Lägre chans än hjärtan eftersom rushen
         // är ett kraftfullare byte.
         kind = star ? 'star'
             : mini ? kinds[Math.floor(Math.random() * kinds.length)]
-            : Math.random() < heartChance ? 'heart'
+            : (heartGapOk && Math.random() < heartChance) ? 'heart'
             : Math.random() < 0.07 ? 'star' : kinds[Math.floor(Math.random() * kinds.length)];
+        if (kind === 'heart') R.lastHeartSpawn = idx;
     }
     // turbosträckans första mini förtjänar en liten annons i feedbacken
     if (mini && idx - block * MINI_BLOCK === MINI_SLOTS[0]) {
@@ -381,8 +387,9 @@ function tick() {
     R.birds = R.birds.filter(b => b.x > -40);
     if (R.live) tickRunnerOpponent();
     if (R.levelBannerT > 0) R.levelBannerT -= 1;
-    const frozen = R.levelBannerT > 40; // kort andningspaus vid nivåkiftet
-    for (const o of R.obstacles) { if (!frozen) o.x -= eff; }
+    // ingen paus vid nivåkiftet — firandet händer i bakgrunden medan
+    // räven springer vidare. Flödet är själva belöningen i en runner.
+    for (const o of R.obstacles) o.x -= eff;
     // spawn nästa hinder
     const last = R.obstacles[R.obstacles.length - 1];
     let gap = Math.max(380, 560 - R.cleared * 8);
@@ -462,6 +469,30 @@ function tick() {
     }
     for (const p of R.particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.life -= 1; }
     R.particles = R.particles.filter(p => p.life > 0);
+    // fyrverkerier vid nivåklarat — raketerna stiger från horisonten
+    // och brister i gnistregn. Antalet växer med nivån: ju längre
+    // man kommer, desto större fest.
+    if (R.fireworkShow && R.fireworkShow.left > 0) {
+        if (--R.fireworkShow.timer <= 0) {
+            const colors = ['#fbbf24', '#f472b6', '#4ade80', '#38bdf8', '#a78bfa'];
+            R.rockets.push({
+                x: R.w * 0.15 + Math.random() * R.w * 0.7, y: 340,
+                vy: -(6.5 + Math.random() * 2.2), fuse: 26 + Math.random() * 14,
+                color: colors[Math.floor(Math.random() * colors.length)]
+            });
+            R.fireworkShow.left -= 1;
+            R.fireworkShow.timer = 7 + Math.random() * 8;
+        }
+    }
+    for (const rk of R.rockets) {
+        rk.y += rk.vy; rk.vy += 0.12; rk.fuse -= 1;
+        if (rk.fuse <= 0 || rk.vy > -1) {
+            burst(rk.x, rk.y, rk.color, 16 + Math.min(14, R.level * 2));
+            burst(rk.x, rk.y, '#ffffff', 5);
+            rk.dead = true;
+        }
+    }
+    R.rockets = R.rockets.filter(rk => !rk.dead);
     // het kombo? räven lämnar glödande gnistor efter sig
     if (R.streak >= 3 && R.t % (R.streak >= 8 ? 3 : 6) === 0) {
         R.particles.push({
@@ -567,18 +598,19 @@ function clearObstacle(o) {
     }
     R.feedback = { text: praise, life: 50, color: '#059669' };
     R.inLevel += 1;
-    if (R.inLevel >= R.need) {
-        // nivå klarad! 🎉
+    // nivåsystemet är solokällets — i livelopp är progressionen
+    // positionsbaserad och hjärtrefill skulle bryta principen att
+    // man kraschar när man kraschar
+    if (!R.live && R.inLevel >= R.need) {
+        // nivå klarad! 🎉 — firas med fyrverkerier över horisonten
+        // medan spelet rullar vidare, inte med en paus
         R.level += 1;
         R.inLevel = 0;
         R.need = Math.min(9, 3 + R.level);
         R.hearts = Math.min(5, R.hearts + 1); // ett hjärta tillbaka som belöning
-        R.levelBannerT = 120;
-        R.feedback = null;
+        R.levelBannerT = 85;
+        R.fireworkShow = { left: Math.min(4 + R.level, 12), timer: 2 };
         playSound('fanfare');
-        burst(R.w / 2, 200, '#fbbf24', 30);
-        burst(R.w / 2 - 120, 160, '#4ade80', 20);
-        burst(R.w / 2 + 120, 160, '#f472b6', 20);
     }
     sendRunnerState();
 
@@ -1555,24 +1587,28 @@ function draw() {
         ctx.strokeText(R.feedback.text, w / 2, 92);
         ctx.fillText(R.feedback.text, w / 2, 92);
     }
-    // nivåklarad-banner — stort och festligt
+    // nivåklarad-hälsning — ett snabbt gyllene meddelande som svävar
+    // förbi medan spelet rullar. Fyrverkerierna i himlen bär festen.
     if (R.levelBannerT > 0) {
-        const alpha = Math.min(1, R.levelBannerT / 30, (120 - R.levelBannerT) / 20 + 0.3);
+        const alpha = Math.min(1, R.levelBannerT / 22, (85 - R.levelBannerT) / 14 + 0.35);
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = 'rgba(99, 102, 241, 0.92)';
-        ctx.beginPath();
-        ctx.roundRect(w / 2 - 240, 130, 480, 120, 24);
-        ctx.fill();
-        ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 4;
-        ctx.stroke();
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#fef3c7';
-        ctx.font = '900 34px system-ui';
-        ctx.fillText(`🎉 Nivå ${R.level - 1} klarad!`, w / 2, 178);
-        ctx.font = '800 20px system-ui';
-        ctx.fillStyle = 'white';
-        ctx.fillText(`Nu börjar nivå ${R.level} — snabbare och klurigare! ❤️+1`, w / 2, 215);
+        ctx.font = '900 24px system-ui';
+        ctx.strokeStyle = 'rgba(12, 74, 110, 0.85)';
+        ctx.lineWidth = 5;
+        const msg = `🎉 Nivå ${R.level - 1} klarad — nivå ${R.level} väntar! ❤️+1`;
+        ctx.strokeText(msg, w / 2, 120);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(msg, w / 2, 120);
+        ctx.globalAlpha = 1;
+    }
+    // stigande raketer — små glödande prickar med svans
+    for (const rk of R.rockets) {
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = rk.color;
+        ctx.beginPath(); ctx.arc(rk.x, rk.y, 2.5, 0, 7); ctx.fill();
+        ctx.globalAlpha = 0.4;
+        ctx.fillRect(rk.x - 0.75, rk.y + 4, 1.5, 10);
         ctx.globalAlpha = 1;
     }
     // HUD: hjärtan + streak
