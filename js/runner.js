@@ -410,6 +410,18 @@ function tick() {
             speedScale *= 0.5 + 0.5 * ct;
         }
     }
+    // 🎬 bullet time: ett obesvarat HOTFULLT hinder inom den innersta
+    // zonen (~105px) triggar zoom mot duellen — världen nästan fryser
+    // och frågetexten växer sig större precis när den måste läsas.
+    // Hjärtan/stjärnor trigar aldrig: de är bonusar, inte hot.
+    const threat = R.obstacles.find(o => !o.answered && !o.dashTarget && o.kind !== 'heart' && o.kind !== 'star');
+    const threatDist = threat ? threat.x - px0 : 9999;
+    const wantZoom = !R.rush && !R.over && threat && threatDist < 105 && threatDist > -55;
+    R.zoomT = Math.max(0, Math.min(1, (R.zoomT || 0) + (wantZoom ? 0.09 : -0.14)));
+    if (threat) R.zoomFx = (px0 + threat.x) / 2;
+    // zoomens timestop multiplicerar slow-motion ytterligare — i full
+    // zoom kryper världen fram i ~12% av normalfart
+    if (R.zoomT > 0) speedScale *= 1 - R.zoomT * 0.6;
     // rushen: inget slowmo — full fart rakt fram, tre gånger snabbare
     if (R.rush) speedScale = 1;
     const slowmo = speedScale < 0.98 && !R.rush;
@@ -1540,6 +1552,17 @@ function draw() {
     const { ctx, w, h } = R;
     ctx.save();
     if (R.shakeT > 0) ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 5);
+    // 🎬 bullet-time-zoom: kameran drar in mot duellen mellan räven
+    // och hindret. Zoom IN förstör inga kanter — innehållet förstoras
+    // så det synliga är en delmängd av canvasen. HUD ligger utanför.
+    ctx.save();
+    if (R.zoomT > 0.01) {
+        const z = 1 + R.zoomT * 0.45;
+        const fx = R.zoomFx ?? w / 2, fy = 310;
+        ctx.translate(fx, fy);
+        ctx.scale(z, z);
+        ctx.translate(-fx, -fy);
+    }
     // himlen följer dygnscykeln — dagens blått glider mot solnedgång
     // och natt ju längre räven springer
     const dygn = skyAt(R.dist / 20); // dist i pixlar → meter
@@ -1706,6 +1729,16 @@ function draw() {
         ctx.fillStyle = `rgba(254, 243, 199, ${R.flashT / 14 * 0.55})`;
         ctx.fillRect(-10, -10, w + 20, h + 20);
         R.flashT -= 1;
+    }
+    ctx.restore(); // zoomlagret slut — allt nedanför är orörd skärmrymd
+    // filmvinjett under bullet time: kanterna mörknar, blicken dras
+    // mot duellen i centrum
+    if (R.zoomT > 0.01) {
+        const zv = ctx.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.92);
+        zv.addColorStop(0, 'rgba(15, 23, 42, 0)');
+        zv.addColorStop(1, `rgba(15, 23, 42, ${0.34 * R.zoomT})`);
+        ctx.fillStyle = zv;
+        ctx.fillRect(0, 0, w, h);
     }
     // feedback-text
     if (R.feedback && R.feedback.life > 0) {
