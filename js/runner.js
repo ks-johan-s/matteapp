@@ -421,7 +421,7 @@ function tick() {
                 // mitthöjd över hindret — DÅ sprängs det!
                 d.shattered = true;
                 burst(d.o.x + 40, 310, '#fbbf24', 18);
-                playSound('correct');
+                playSound('pop');
                 d.o.gone = true;
             }
             if (R.jumpT >= 43) d.phase = 'return';

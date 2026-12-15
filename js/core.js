@@ -270,6 +270,12 @@ export function playSound(type, pitch = 1) {
             const seq = [659.25, 830.61, 987.77, 1318.5, 1568.0];
             seq.forEach((f, i) => tone(f, now + i * 0.055, 0.34, 'sine', 0.13));
             tone(2093, now + 0.28, 0.4, 'sine', 0.05); // skimrande toppnot
+        } else if (type === 'pop') {
+            // perkussivt knäck när hindret sprängs i hoppet — kort,
+            // träigt och torrt, till skillnad från den sjungande
+            // rätt-svar-arpeggion som komprecis innan
+            tone(520, now, 0.09, 'square', 0.1, 140);
+            tone(1180, now + 0.015, 0.06, 'sine', 0.05);
         } else if (type === 'rush') {
             // stigande vinande rusch — som att ta fart på en raketbana
             tone(280, now, 0.55, 'sawtooth', 0.08, 880);
