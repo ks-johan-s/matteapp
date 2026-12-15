@@ -289,7 +289,7 @@ function tick() {
                 o.gone = true;
                 burst(px, 290, '#f43f5e', 16);
                 burst(px + 14, 270, '#fda4af', 10);
-                playSound('correct');
+                playSound('heart');
             }
         }
         if (o.flyAway) {

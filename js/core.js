@@ -241,35 +241,41 @@ export function playSound(type) {
         }
         if (audioCtx.state === 'suspended') audioCtx.resume();
         const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        // en ton = egen oscillator+gain, så ackord/arpeggio kan staplas
+        const tone = (freq, t, dur, wave = 'sine', vol = 0.1, slide = 0) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = wave;
+            osc.frequency.setValueAtTime(freq, t);
+            if (slide) osc.frequency.linearRampToValueAtTime(slide, t + dur);
+            gain.gain.setValueAtTime(vol, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            osc.start(t);
+            osc.stop(t + dur + 0.02);
+        };
 
         if (type === 'click') {
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(520, now);
-            gain.gain.setValueAtTime(0.06, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-            osc.start(now);
-            osc.stop(now + 0.06);
+            tone(520, now, 0.06, 'sine', 0.06);
         } else if (type === 'correct') {
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(523.25, now);
-            osc.frequency.setValueAtTime(659.25, now + 0.09);
-            osc.frequency.setValueAtTime(783.99, now + 0.18);
-            gain.gain.setValueAtTime(0.14, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
-            osc.start(now);
-            osc.stop(now + 0.36);
+            // stigande trestegslinga (C5 E5 G5)
+            tone(523.25, now, 0.22, 'triangle', 0.14);
+            tone(659.25, now + 0.09, 0.22, 'triangle', 0.13);
+            tone(783.99, now + 0.18, 0.22, 'triangle', 0.12);
         } else if (type === 'wrong') {
-            osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(220, now);
-            osc.frequency.linearRampToValueAtTime(165, now + 0.22);
-            gain.gain.setValueAtTime(0.08, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-            osc.start(now);
-            osc.stop(now + 0.24);
+            tone(220, now, 0.24, 'sawtooth', 0.08, 165);
+        } else if (type === 'heart') {
+            // glittrande harp-glissando uppåt — magisk fångst-känsla
+            const seq = [659.25, 830.61, 987.77, 1318.5, 1568.0];
+            seq.forEach((f, i) => tone(f, now + i * 0.055, 0.34, 'sine', 0.13));
+            tone(2093, now + 0.28, 0.4, 'sine', 0.05); // skimrande toppnot
+        } else if (type === 'fanfare') {
+            // liten segermarsch: C E G och ett långt hållet C en oktav upp
+            tone(523.25, now, 0.16, 'triangle', 0.15);
+            tone(659.25, now + 0.13, 0.16, 'triangle', 0.15);
+            tone(783.99, now + 0.26, 0.16, 'triangle', 0.15);
+            tone(1046.5, now + 0.39, 0.55, 'triangle', 0.16);
         }
     } catch (e) {}
 }
