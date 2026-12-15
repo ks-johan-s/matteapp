@@ -270,6 +270,10 @@ export function playSound(type) {
             const seq = [659.25, 830.61, 987.77, 1318.5, 1568.0];
             seq.forEach((f, i) => tone(f, now + i * 0.055, 0.34, 'sine', 0.13));
             tone(2093, now + 0.28, 0.4, 'sine', 0.05); // skimrande toppnot
+        } else if (type === 'rush') {
+            // stigande vinande rusch — som att ta fart på en raketbana
+            tone(280, now, 0.55, 'sawtooth', 0.08, 880);
+            tone(1046.5, now + 0.3, 0.3, 'sine', 0.09);
         } else if (type === 'fanfare') {
             // liten segermarsch: C E G och ett långt hållet C en oktav upp
             tone(523.25, now, 0.16, 'triangle', 0.15);

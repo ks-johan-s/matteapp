@@ -112,23 +112,25 @@ function genQuestion(mode, levelNum = 1, adapt = 1, difficulty = null, rand = Ma
     return { text: `${a} × ${b}`, answer: a * b };
 }
 
-// turbosträckans minifrågor — medvetet triviala oavsett nivå:
-// hela poängen är att eleven ska kunna svara i ett enda andetag
-// så räven hoppar i rask takt hinder till hinder
-function genMiniQuestion(mode, rand) {
+// turbosträckans minifrågor — medvetet enkla: hela poängen är att
+// eleven ska kunna svara i ett enda andetag så räven hoppar i rask
+// takt. Men de växer lite grand med spelet (boost) så att de inte
+// blir helt barnsliga på högre nivåer — alltid lättare än vanliga hinder.
+function genMiniQuestion(mode, rand, levelNum = 1) {
+    const boost = levelNum >= 7 ? 2 : levelNum >= 4 ? 1 : 0;
     const m = mode === 'mix' ? ['add', 'sub', 'mult'][Math.floor(rand() * 3)] : mode;
     if (m === 'add') {
-        const a = 1 + Math.floor(rand() * 3); // 1–3
-        const b = 1 + Math.floor(rand() * 4); // 1–4
+        const a = 1 + Math.floor(rand() * (3 + boost)); // 1–3 … 1–5
+        const b = 1 + Math.floor(rand() * (4 + boost)); // 1–4 … 1–6
         return { text: `${a} + ${b}`, answer: a + b };
     }
     if (m === 'sub') {
-        const a = 2 + Math.floor(rand() * 4); // 2–5
+        const a = 2 + Math.floor(rand() * (4 + boost)); // 2–5 … 2–7
         const b = 1 + Math.floor(rand() * a); // aldrig negativt
         return { text: `${a} − ${b}`, answer: a - b };
     }
-    const a = 1 + Math.floor(rand() * 3); // 1–3
-    const b = 2 + Math.floor(rand() * 2); // 2–3
+    const a = 1 + Math.floor(rand() * (3 + boost)); // 1–3 … 1–5
+    const b = 2 + Math.floor(rand() * (2 + boost)); // 2–3 … 2–4
     return { text: `${a} × ${b}`, answer: a * b };
 }
 
@@ -142,6 +144,19 @@ function isMiniIdx(idx, seed) {
     const slot = idx - block * MINI_BLOCK;
     if (!MINI_SLOTS.includes(slot)) return false;
     return mulberry32((seed + block * 7919 + 3) >>> 0)() < 0.42;
+}
+
+function turboBlockActive(block, seed) {
+    return mulberry32((seed + block * 7919 + 3) >>> 0)() < 0.42;
+}
+
+// rushstjärnan väntar på plats 6 i turboblocket — strax efter de tre
+// små hindren. Samma indexbaserade princip: båda livespelarna ser
+// exakt samma stjärnor, och om stjärnan är "död" (bruten sträcka)
+// är det en spelarlokal detalj, inte en serieförändring.
+function isStarIdx(idx, seed) {
+    const block = Math.floor(idx / MINI_BLOCK);
+    return idx - block * MINI_BLOCK === 6 && turboBlockActive(block, seed);
 }
 
 // test-/felsökningshjälp: läs åtkomst till spel-state (används av
@@ -237,35 +252,49 @@ function spawnObstacle(x) {
     let q, kind;
     const idx = R.spawnIndex++;
     const seed = R.live ? R.live.seed : R.miniSeed;
+    const block = Math.floor(idx / MINI_BLOCK);
     const mini = isMiniIdx(idx, seed);
+    const star = isStarIdx(idx, seed);
+    // en bruten sträcka lämnar stjärnan "död" — den driver förbi
+    // grå och svarslös som en påminnelse om chansen som försvann
+    const broken = !!(R.brokenTurbo && R.brokenTurbo[block]);
     if (R.live) {
         // Liveloppet måste ge exakt samma hinder-serie hos båda spelarna.
         // Därför seedas varje hinder utifrån sin ordning — inte av spelarens
         // adaptiva svårighet, som annars skulle dra iväg åt olika håll.
         const rand = mulberry32((R.live.seed + idx * 1009 + 17) >>> 0);
-        q = mini ? genMiniQuestion(R.mode, rand) : genQuestion(R.mode, 1 + Math.floor(idx / 4), 1, R.live.difficulty, rand);
+        if (star) q = genQuestion(R.mode, Math.max(1, Math.floor(idx / 4) - 1), 0.8, R.live.difficulty, rand);
+        else if (mini) q = genMiniQuestion(R.mode, rand, 1 + Math.floor(idx / 4));
+        else q = genQuestion(R.mode, 1 + Math.floor(idx / 4), 1, R.live.difficulty, rand);
         // liveloppet: hjärtchansen måste seedas den med — annars skulle
-        // spelarna få olika hinder-serier. Turbosträckans platser är
-        // hela hinder-seriens egendom — där kommer aldrig hjärtan.
-        kind = mini ? kinds[Math.floor(rand() * kinds.length)]
+        // spelarna få olika hinder-serier. Turboplatserna är seriens
+        // egendom — där kommer aldrig hjärtan.
+        kind = star ? 'star'
+            : mini ? kinds[Math.floor(rand() * kinds.length)]
             : rand() < 0.14 ? 'heart' : kinds[Math.floor(rand() * kinds.length)];
     } else {
         const rand = Math.random;
-        q = mini ? genMiniQuestion(R.mode, rand) : genQuestion(R.mode, R.level, R.adapt);
+        if (star) q = genQuestion(R.mode, Math.max(1, R.level - 2), R.adapt * 0.8);
+        else if (mini) q = genMiniQuestion(R.mode, rand, R.level);
+        else q = genQuestion(R.mode, R.level, R.adapt);
         // solo: större chans när det går risigt — bounce-back-möjligheten
         // dyker upp just då den behövs som mest
         const heartChance = R.hearts <= 2 ? 0.38 : (R.hearts < 5 ? 0.2 : 0.12);
-        kind = mini ? kinds[Math.floor(Math.random() * kinds.length)]
+        kind = star ? 'star'
+            : mini ? kinds[Math.floor(Math.random() * kinds.length)]
             : Math.random() < heartChance ? 'heart' : kinds[Math.floor(Math.random() * kinds.length)];
     }
-    // turbosträckans första mini förtjänar en liten fanfar i feed-backen
-    if (mini && !R.obstacles.some(o => o.mini)) {
-        R.feedback = { text: '⚡ Turbosträcka — små snabba hinder!', life: 80, color: '#f59e0b' };
+    // turbosträckans första mini förtjänar en liten annons i feedbacken
+    if (mini && idx - block * MINI_BLOCK === MINI_SLOTS[0]) {
+        R.feedback = { text: '⚡ Turbosträcka — klara alla tre för rushstjärnan!', life: 90, color: '#f59e0b' };
+    }
+    if (star) {
+        R.obstacles.push({ x: x ?? R.w + 100, q, answered: broken, w: 84, h: 74, kind: 'star', star: true, dead: broken, block, bobT: Math.random() * 6 });
+        return;
     }
     const dims = mini ? { w: 56, h: 46 } : { w: 84, h: 74 };
-    R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, ...dims, kind, mini, bobT: Math.random() * 6 });
+    R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, ...dims, kind, mini, block, bobT: Math.random() * 6 });
 }
-
 function tick() {
     if (R.over) return;
     R.t += 1;
@@ -288,10 +317,25 @@ function tick() {
             speedScale *= 0.5 + 0.5 * ct;
         }
     }
-    const slowmo = speedScale < 0.98;
-    const eff = R.speed * speedScale;
+    // rushen: inget slowmo — full fart rakt fram, tre gånger snabbare
+    if (R.rush) speedScale = 1;
+    const slowmo = speedScale < 0.98 && !R.rush;
+    const eff = R.speed * speedScale * (R.rush ? 3 : 1);
     R.slowmo = slowmo;
     R.dist += eff;
+    if (R.rush) {
+        R.rush.dist -= eff;
+        // gnistspår i rävens kölvatten under rushen
+        R.particles.push({
+            x: R.px - 10, y: 300 + Math.random() * 50,
+            vx: -3 - Math.random() * 3, vy: -1 + Math.random() * 2,
+            life: 14 + Math.random() * 10, color: '#fbbf24', r: 2 + Math.random() * 2
+        });
+        if (R.rush.dist <= 0) {
+            R.rush = null;
+            R.feedback = { text: '💨 Rushen är över — tillbaka till tempot!', life: 60, color: '#f59e0b' };
+        }
+    }
     R.stride = (R.stride || 0) + eff * 0.07;
     for (const c of R.clouds) { c.x -= eff * 0.15; if (c.x < -120) c.x = R.w + 120; }
     // fåglar — liv i skyn
@@ -312,22 +356,36 @@ function tick() {
     // räven hoppar i rask takt. Kort gap både när förra var en mini
     // och när nästa i kön är en mini (sträckans in- och utgång).
     const seed = R.live ? R.live.seed : R.miniSeed;
-    if ((last && last.mini) || isMiniIdx(R.spawnIndex, seed)) gap = 235;
-    if (!last || last.x < R.w - gap) spawnObstacle();
+    if ((last && last.mini) || isMiniIdx(R.spawnIndex, seed) || isStarIdx(R.spawnIndex, seed)) gap = 235;
+    // under rushen spawngas inget — stråket är medvetet hinderfritt
+    if (!R.rush && (!last || last.x < R.w - gap)) spawnObstacle();
     // kollision?
     const px = R.px;
     for (const o of R.obstacles) {
-        if (o.kind === 'heart') {
-            // hjärtat kan aldrig skada — missar man det svävar det bara
-            // vidare upp i skyn (ingen förlorad tid att svara mer på)
+        if (o.kind === 'heart' || o.kind === 'star') {
+            // hjärtan och stjärnor kan aldrig skada — missar man dem
+            // svävar de bara vidare upp i skyn
             if (!o.answered && o.x < px - 90) {
                 o.answered = true;
                 o.flyAway = true;
-                R.feedback = { text: '💨 Hjärtat flög förbi…', life: 55, color: '#94a3b8' };
+                R.feedback = o.kind === 'star'
+                    ? { text: '💨 Rushstjärnan flög förbi…', life: 55, color: '#94a3b8' }
+                    : { text: '💨 Hjärtat flög förbi…', life: 55, color: '#94a3b8' };
             }
-        } else if (!o.answered && !o.dashTarget && o.x < px + 40 && o.x > px - 90) {
+        } else if (!o.answered && !o.dashTarget && o.x < px + 40 && o.x > px - 90 && !R.rush) {
             // träff! fel svar eller inget svar alls
             hitObstacle(o, false);
+            // en missad mini kostar ETT hjärta — sen sprängs resten av
+            // sträckan barmhärtigt, så man aldrig kan torska tre liv
+            // i snabb följd. Men rushstjärnan är då förstörd den med.
+            if (o.mini) breakTurbo(o.block);
+        } else if (R.rush && !o.answered && o.kind !== 'heart' && o.kind !== 'star' && o.x < px + 60) {
+            // rushen spränger allt i vägen — ren obesvärad fartglädje,
+            // inga poäng men inga bekymmer heller
+            o.answered = true;
+            o.gone = true;
+            burst(o.x, 310, '#fbbf24', 12);
+            burst(o.x + 14, 300, '#94a3b8', 8);
         }
         // fångat hjärta sugs mot räven och ploppar i en hjärtexplosion
         if (o.magnet) {
@@ -399,6 +457,23 @@ function hitObstacle(o, wasWrong) {
     if (R.hearts <= 0) gameOver();
 }
 
+// sträckan sprängs: kvarvarande minis och rushstjärnan i blocket
+// smallas synligt — men utan att kosta något mer än själva chansen
+function breakTurbo(block) {
+    if (block == null) return;
+    R.brokenTurbo = R.brokenTurbo || {};
+    R.brokenTurbo[block] = true;
+    for (const other of R.obstacles) {
+        if (other.block === block && !other.answered && (other.mini || other.kind === 'star')) {
+            other.answered = true;
+            other.gone = true;
+            burst(other.x, other.kind === 'star' ? 255 : 320, '#fbbf24', 10);
+            burst(other.x + 12, other.kind === 'star' ? 265 : 330, '#94a3b8', 6);
+        }
+    }
+    R.feedback = { text: '💨 Turbosträckan bröts — stjärnan försvann!', life: 80, color: '#d97706' };
+}
+
 function clearObstacle(o) {
     o.answered = true;
     o.clearedByDash = true;
@@ -418,6 +493,16 @@ function clearObstacle(o) {
         const healed = R.hearts < 5;
         R.hearts = Math.min(5, R.hearts + 1);
         praise = healed ? `❤️ +1 hjärta — ${praise.toLowerCase()}` : `❤️ Fulla hjärtan — extrabonus!`;
+    } else if (o.kind === 'star') {
+        // ⭐ rushen! räven stormar framåt i 45 meter — hinderfritt
+        // stråk där allt i vägen sprängs barmhärtigt åt sidan.
+        // Ingen dash: rushen är själva belöningen.
+        o.gone = true;
+        burst(o.x, 255, '#fbbf24', 24);
+        burst(o.x + 16, 240, '#fde68a', 14);
+        R.rush = { dist: 900 }; // 900px = 45 meter
+        praise = `🌟 RUSH! Full fart — ${praise.toLowerCase()}`;
+        playSound('rush');
     } else {
         // räven skyndar sig fram mot hindret och hoppar över det!
         R.dash = { phase: 'run', o };
@@ -1159,15 +1244,18 @@ function submitAnswer() {
     if (val === o.q.answer) clearObstacle(o);
     else {
         playSound('wrong');
-        if (o.kind === 'heart') {
-            // hjärtat tål bara ett försök — annars skulle man kunna
-            // spamma gissningar. Det krossas, men inget annat straff:
-            // man förlorar möjligheten, inte något man hade.
+        if (o.kind === 'heart' || o.kind === 'star') {
+            // hjärtat och stjärnan tål bara ett försök — annars skulle
+            // man kunna spamma gissningar. De krossas, men inget annat
+            // straff: man förlorar möjligheten, inte något man hade.
             o.answered = true;
             o.gone = true;
-            burst(o.x, 255 + (o.yOff || 0), '#f43f5e', 12);
+            const isStar = o.kind === 'star';
+            burst(o.x, 255 + (o.yOff || 0), isStar ? '#fbbf24' : '#f43f5e', 12);
             burst(o.x, 265 + (o.yOff || 0), '#94a3b8', 8);
-            R.feedback = { text: '💔 Aj — hjärtat krossades!', life: 60, color: '#dc2626' };
+            R.feedback = isStar
+                ? { text: '💫 Aj — stjärnan krossades!', life: 60, color: '#dc2626' }
+                : { text: '💔 Aj — hjärtat krossades!', life: 60, color: '#dc2626' };
         } else {
             R.feedback = { text: '🤔 Inte riktigt — räkna om!', life: 55, color: '#d97706' };
         }
@@ -1407,6 +1495,62 @@ function drawObstacle(o) {
         ctx.stroke();
         ctx.fillStyle = '#1e293b';
         ctx.fillText(o.q.text, 0, 46);
+        ctx.restore();
+        return;
+    }
+
+    // ⭐ rushstjärna — svävar i hjärthöjd men utan vingar; istället
+    // roterar den sakta och sprakar gyllene. Döda stjärnor (bruten
+    // sträcka) driver förbi grå och tysta utan fråga.
+    if (o.kind === 'star') {
+        const bob = Math.sin(R.t * 0.09 + o.bobT * 60) * 7;
+        const sy = 250 + bob + (o.yOff || 0);
+        ctx.save();
+        ctx.translate(o.x, sy);
+        if (o.fade != null) ctx.globalAlpha = Math.max(0, o.fade);
+        if (o.dead) ctx.globalAlpha = (o.fade != null ? Math.max(0, o.fade) : 1) * 0.45;
+        // glöd — guld för levande stjärnor
+        if (!o.dead) {
+            ctx.save();
+            ctx.shadowColor = 'rgba(251, 191, 36, 0.9)';
+            ctx.shadowBlur = 24;
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 42 + Math.sin(R.t * 0.12) * 4, 0, 7);
+            ctx.fill();
+            ctx.restore();
+        }
+        // långsam stolt rotation
+        ctx.rotate(Math.sin(R.t * 0.05 + o.bobT * 20) * 0.3);
+        ctx.font = '42px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(o.dead ? '💫' : '⭐', 0, 15);
+        ctx.rotate(-Math.sin(R.t * 0.05 + o.bobT * 20) * 0.3);
+        // gnistor runt levande stjärnor
+        if (!o.dead) {
+            ctx.fillStyle = 'rgba(253, 230, 138, 0.9)';
+            for (let i = 0; i < 3; i++) {
+                const a = R.t * 0.08 + i * 2.1 + o.bobT * 10;
+                const sx = Math.cos(a) * 34, sy2 = Math.sin(a) * 30;
+                ctx.beginPath();
+                ctx.arc(sx, sy2, 1.6 + Math.sin(R.t * 0.2 + i) * 0.8, 0, 7);
+                ctx.fill();
+            }
+        }
+        // frågan i en guldkantad sky under — bara om stjärnan lever
+        if (!o.dead) {
+            ctx.font = '900 19px system-ui';
+            const tw = ctx.measureText(o.q.text).width + 22;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(-tw / 2, 24, tw, 30, 15);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#1e293b';
+            ctx.fillText(o.q.text, 0, 46);
+        }
         ctx.restore();
         return;
     }
