@@ -432,6 +432,16 @@ function tick() {
     }
     for (const p of R.particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.life -= 1; }
     R.particles = R.particles.filter(p => p.life > 0);
+    // het kombo? räven lämnar glödande gnistor efter sig
+    if (R.streak >= 3 && R.t % (R.streak >= 8 ? 3 : 6) === 0) {
+        R.particles.push({
+            x: R.px - 20 + Math.random() * 20, y: 300 + Math.random() * 45,
+            vx: -1.5 - Math.random() * 2, vy: -1.5 - Math.random() * 1.5,
+            life: 16 + Math.random() * 12,
+            color: R.streak >= 8 ? '#f97316' : R.streak >= 5 ? '#fbbf24' : '#fde68a',
+            r: 1.5 + Math.random() * 2
+        });
+    }
     if (R.jumpT >= 0) { R.jumpT += 1; if (R.jumpT > 44) R.jumpT = -1; }
     if (R.stumbleT > 0) R.stumbleT -= 1;
     if (R.shakeT > 0) R.shakeT -= 1;
@@ -484,8 +494,14 @@ function clearObstacle(o) {
     R.best = Math.max(R.best, R.streak);
     R.typed = '';
     renderNumpad();
-    playSound('correct');
+    // kombon eskalerar i tonhöjd — varje steg i rad låter lite högre,
+    // som en stigande ackordsekvens man själv bygger upp
+    playSound('correct', Math.min(1.45, 1 + R.streak * 0.045));
     let praise = ['Kanon!', 'Snyggt!', 'Flygande!', 'Klockrent!', 'Blixtsnabbt!'][Math.floor(Math.random() * 5)];
+    // kombotrappans trösklar: glöd vid 3, eld vid 5, inferno vid 8 —
+    // varje tröskel passeras exakt en gång och förtjänar egen fanfar
+    const tierUp = { 3: '🔥 Kombon är igång — glöd!', 5: '🔥🔥 Fem i rad — nu brinner det!', 8: '🔥🔥🔥 INFERNO! Åtta i rad!' }[R.streak];
+    if (tierUp) praise = tierUp;
     if (o.kind === 'heart') {
         // inget hinder att hoppa över — hjärtat dras magnetiskt till
         // räven istället, och läker ett slag (eller ger extrapoäng)
@@ -1276,30 +1292,98 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------- rendering ---------- */
 
+// ══ världens dygnscykel ══
+// Himlen glider kontinuerligt från dag mot natt allteftersom räven
+// springer — varje nyckelram är ett ögonblick i meter, och allt
+// interpoleras mjukt mellan dem. Solen sjunker, månen stiger,
+// stjärnorna tänds en i taget.
+const SKY_KEYS = [
+    { m: 0,   top: '#7dd3fc', mid: '#bae6fd', bot: '#e0f2fe', sunY: 62,  sunA: 1, sunCol: '#fde047', moonY: 300, moonA: 0,   starA: 0,    night: 0,    cloud: '#ffffff' },
+    { m: 150, top: '#60a5fa', mid: '#93c5fd', bot: '#fde68a', sunY: 115, sunA: 1, sunCol: '#fde047', moonY: 300, moonA: 0,   starA: 0,    night: 0,    cloud: '#fef9c3' },
+    { m: 300, top: '#818cf8', mid: '#c084fc', bot: '#fb923c', sunY: 255, sunA: 1, sunCol: '#fb923c', moonY: 290, moonA: 0,   starA: 0.15, night: 0.08, cloud: '#fecdd3' },
+    { m: 430, top: '#4c1d95', mid: '#7c3aed', bot: '#f472b6', sunY: 430, sunA: 0, sunCol: '#fb923c', moonY: 180, moonA: 0.7, starA: 0.6,  night: 0.32, cloud: '#94a3b8' },
+    { m: 560, top: '#0f172a', mid: '#172554', bot: '#1e3a8a', sunY: 480, sunA: 0, sunCol: '#fb923c', moonY: 74,  moonA: 1,   starA: 1,    night: 0.5,  cloud: '#475569' },
+];
+
+function hexRgb(hex) {
+    return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+}
+function lerpColor(a, b, t) {
+    const ca = hexRgb(a), cb = hexRgb(b);
+    return `rgb(${ca.map((v, i) => Math.round(v + (cb[i] - v) * t)).join(',')})`;
+}
+function skyAt(meters) {
+    const keys = SKY_KEYS;
+    let i = 0;
+    while (i < keys.length - 2 && meters >= keys[i + 1].m) i++;
+    const a = keys[i], b = keys[i + 1];
+    const t = Math.max(0, Math.min(1, (meters - a.m) / (b.m - a.m)));
+    const num = k => a[k] + (b[k] - a[k]) * t;
+    return {
+        top: lerpColor(a.top, b.top, t), mid: lerpColor(a.mid, b.mid, t), bot: lerpColor(a.bot, b.bot, t),
+        cloud: lerpColor(a.cloud, b.cloud, t), sunCol: lerpColor(a.sunCol, b.sunCol, t),
+        sunY: num('sunY'), sunA: num('sunA'), moonY: num('moonY'), moonA: num('moonA'),
+        starA: num('starA'), night: num('night')
+    };
+}
+
 function draw() {
     const { ctx, w, h } = R;
     ctx.save();
     if (R.shakeT > 0) ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 5);
-    // himmel
-    // himlen skiftar subtilt per nivå: dagsljus → guldgul → solnedgång
-    const skyThemes = [
-        ['#7dd3fc', '#bae6fd', '#dbeafe'],
-        ['#60a5fa', '#a5d8ff', '#fef3c7'],
-        ['#818cf8', '#c4b5fd', '#fed7aa'],
-        ['#c084fc', '#f0abfc', '#fecaca']
-    ];
-    const theme = skyThemes[Math.min(skyThemes.length - 1, Math.floor((R.level - 1) / 2))];
+    // himlen följer dygnscykeln — dagens blått glider mot solnedgång
+    // och natt ju längre räven springer
+    const dygn = skyAt(R.dist / 20); // dist i pixlar → meter
     const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, theme[0]);
-    sky.addColorStop(0.62, theme[1]);
-    sky.addColorStop(1, theme[2]);
+    sky.addColorStop(0, dygn.top);
+    sky.addColorStop(0.62, dygn.mid);
+    sky.addColorStop(1, dygn.bot);
     ctx.fillStyle = sky;
     ctx.fillRect(-10, -10, w + 20, h + 20);
-    // sol
-    ctx.fillStyle = 'rgba(253, 224, 71, 0.9)';
-    ctx.beginPath(); ctx.arc(w - 90, 62, 34, 0, 7); ctx.fill();
-    // moln
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    // stjärnorna tänds i skymningen — fasta positioner, mjuk twinkle
+    if (dygn.starA > 0.02) {
+        if (!R.stars) {
+            R.stars = [];
+            for (let i = 0; i < 46; i++) {
+                R.stars.push({ x: (i * 167) % w, y: 14 + ((i * 89) % 200), r: 1 + (i % 3) * 0.5, ph: i * 1.7 });
+            }
+        }
+        for (const s of R.stars) {
+            const tw = 0.5 + 0.5 * Math.sin(R.t * 0.06 + s.ph);
+            ctx.fillStyle = `rgba(254, 249, 195, ${dygn.starA * (0.35 + tw * 0.65)})`;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, 7);
+            ctx.fill();
+        }
+    }
+    // solen sjunker mot horisonten och slocknar — samtidigt stiger månen
+    if (dygn.sunA > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = dygn.sunA;
+        ctx.fillStyle = dygn.sunCol;
+        ctx.shadowColor = dygn.sunCol;
+        ctx.shadowBlur = 30;
+        ctx.beginPath(); ctx.arc(w - 90, dygn.sunY, 34, 0, 7); ctx.fill();
+        ctx.restore();
+    }
+    if (dygn.moonA > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = dygn.moonA;
+        ctx.fillStyle = '#f1f5f9';
+        ctx.shadowColor = '#e2e8f0';
+        ctx.shadowBlur = 26;
+        ctx.beginPath(); ctx.arc(w - 90, dygn.moonY, 26, 0, 7); ctx.fill();
+        ctx.shadowBlur = 0;
+        // ett par kratrar för måncharm
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.arc(w - 98, dygn.moonY - 6, 5, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(w - 82, dygn.moonY + 8, 4, 0, 7); ctx.fill();
+        ctx.restore();
+    }
+    // moln — tonade efter dygnet: vita i dagsljus, rosa i solnedgång,
+    // mörka silhuetter på natten
+    ctx.fillStyle = dygn.cloud;
+    ctx.globalAlpha = 0.92 - dygn.night * 0.4;
     for (const c of R.clouds) {
         ctx.beginPath();
         ctx.ellipse(c.x, c.y, 42 * c.s, 18 * c.s, 0, 0, 7);
@@ -1307,6 +1391,7 @@ function draw() {
         ctx.ellipse(c.x - 26 * c.s, c.y + 6 * c.s, 26 * c.s, 12 * c.s, 0, 0, 7);
         ctx.fill();
     }
+    ctx.globalAlpha = 1;
     // fåglar — enkla v-formade streck som flaxar
     ctx.strokeStyle = 'rgba(51, 65, 85, 0.7)';
     ctx.lineWidth = 2.5;
@@ -1374,6 +1459,12 @@ function draw() {
             ctx.moveTo(gx + 6, gy); ctx.quadraticCurveTo(gx + 8, gy - 8, gx + 11, gy - 10);
             ctx.stroke();
         }
+    }
+    // natten lägger en mjuk blå dunkel över terrängen — hindren och
+    // räven ritas efteråt och stannar knivskarpa även i mörkret
+    if (dygn.night > 0.02) {
+        ctx.fillStyle = `rgba(15, 23, 42, ${dygn.night})`;
+        ctx.fillRect(-10, 250, w + 20, h - 250 + 10);
     }
     // hinder
     for (const o of R.obstacles) drawObstacle(o);
@@ -1662,6 +1753,22 @@ function drawPlayer() {
     const shadowScale = R.jumpT >= 0 ? 1 - Math.sin((R.jumpT / 44) * Math.PI) * 0.55 : 1;
     ctx.ellipse(px, baseY - 2, 30 * shadowScale, 7 * shadowScale, 0, 0, 7);
     ctx.fill();
+    // kombon-auran: glödande ring bakom räven som växer och flammar
+    // med streaken — gul glöd vid 3, orange eld vid 5, inferno vid 8+
+    if (R.streak >= 3) {
+        const tier = R.streak >= 8 ? 3 : R.streak >= 5 ? 2 : 1;
+        const pulse = 1 + Math.sin(R.t * 0.18) * 0.08;
+        const radius = (34 + tier * 9) * pulse;
+        const glow = ctx.createRadialGradient(px, y - 26, 6, px, y - 26, radius);
+        const col = tier === 3 ? '249, 115, 22' : tier === 2 ? '251, 191, 36' : '253, 230, 138';
+        glow.addColorStop(0, `rgba(${col}, ${0.34 + tier * 0.07})`);
+        glow.addColorStop(0.65, `rgba(${col}, ${0.12 + tier * 0.04})`);
+        glow.addColorStop(1, `rgba(${col}, 0)`);
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(px, y - 26, radius, 0, 7);
+        ctx.fill();
+    }
     ctx.save();
     ctx.translate(px, y - 46);
     ctx.rotate(rot);

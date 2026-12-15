@@ -232,7 +232,7 @@ setInterval(saveState, 4000);
 
 export let audioCtx = null;
 
-export function playSound(type) {
+export function playSound(type, pitch = 1) {
     if (!state.soundOn) return;
     try {
         if (!audioCtx) {
@@ -248,8 +248,8 @@ export function playSound(type) {
             osc.connect(gain);
             gain.connect(audioCtx.destination);
             osc.type = wave;
-            osc.frequency.setValueAtTime(freq, t);
-            if (slide) osc.frequency.linearRampToValueAtTime(slide, t + dur);
+            osc.frequency.setValueAtTime(freq * pitch, t);
+            if (slide) osc.frequency.linearRampToValueAtTime(slide * pitch, t + dur);
             gain.gain.setValueAtTime(vol, t);
             gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
             osc.start(t);
