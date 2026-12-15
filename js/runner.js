@@ -112,6 +112,38 @@ function genQuestion(mode, levelNum = 1, adapt = 1, difficulty = null, rand = Ma
     return { text: `${a} × ${b}`, answer: a * b };
 }
 
+// turbosträckans minifrågor — medvetet triviala oavsett nivå:
+// hela poängen är att eleven ska kunna svara i ett enda andetag
+// så räven hoppar i rask takt hinder till hinder
+function genMiniQuestion(mode, rand) {
+    const m = mode === 'mix' ? ['add', 'sub', 'mult'][Math.floor(rand() * 3)] : mode;
+    if (m === 'add') {
+        const a = 1 + Math.floor(rand() * 3); // 1–3
+        const b = 1 + Math.floor(rand() * 4); // 1–4
+        return { text: `${a} + ${b}`, answer: a + b };
+    }
+    if (m === 'sub') {
+        const a = 2 + Math.floor(rand() * 4); // 2–5
+        const b = 1 + Math.floor(rand() * a); // aldrig negativt
+        return { text: `${a} − ${b}`, answer: a - b };
+    }
+    const a = 1 + Math.floor(rand() * 3); // 1–3
+    const b = 2 + Math.floor(rand() * 2); // 2–3
+    return { text: `${a} × ${b}`, answer: a * b };
+}
+
+// Turbosträckor bestäms av hinder-index, inte av slumpläget vid
+// spawn-tillfället — då kan liveloppets båda spelare räkna ut exakt
+// samma sträckor var för sig. Varje block om 8 hinder slumpar (med
+// egen seed) om platserna 3–5 i blocket blir en turbosträcka.
+const MINI_BLOCK = 8, MINI_SLOTS = [3, 4, 5];
+function isMiniIdx(idx, seed) {
+    const block = Math.floor(idx / MINI_BLOCK);
+    const slot = idx - block * MINI_BLOCK;
+    if (!MINI_SLOTS.includes(slot)) return false;
+    return mulberry32((seed + block * 7919 + 3) >>> 0)() < 0.42;
+}
+
 // test-/felsökningshjälp: läs åtkomst till spel-state (används av
 // ad-hoc browsertester, påverkar inte spelet)
 export function getRunnerState() { return R; }
@@ -175,7 +207,7 @@ export function runnerGo(mode, liveSetup = null) {
         mode, canvas, ctx: canvas.getContext('2d'),
         w: 900, h: 420,
         speed: 2.3, dist: 0, t: 0,
-        hearts: 5, streak: 0, best: 0, cleared: 0, resolved: 0, hits: 0, spawnIndex: 0,
+        hearts: 5, streak: 0, best: 0, cleared: 0, resolved: 0, hits: 0, spawnIndex: 0, miniSeed: Math.floor(Math.random() * 1e9),
         level: 1, inLevel: 0, need: 4, levelBannerT: 0, adapt: 0.55,
         obstacles: [], particles: [], birds: [], birdTimer: 120,
         clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
@@ -203,24 +235,35 @@ export function runnerGo(mode, liveSetup = null) {
 function spawnObstacle(x) {
     const kinds = ['log', 'rock', 'bush'];
     let q, kind;
+    const idx = R.spawnIndex++;
+    const seed = R.live ? R.live.seed : R.miniSeed;
+    const mini = isMiniIdx(idx, seed);
     if (R.live) {
         // Liveloppet måste ge exakt samma hinder-serie hos båda spelarna.
         // Därför seedas varje hinder utifrån sin ordning — inte av spelarens
         // adaptiva svårighet, som annars skulle dra iväg åt olika håll.
-        const idx = R.spawnIndex++;
         const rand = mulberry32((R.live.seed + idx * 1009 + 17) >>> 0);
-        q = genQuestion(R.mode, 1 + Math.floor(idx / 4), 1, R.live.difficulty, rand);
+        q = mini ? genMiniQuestion(R.mode, rand) : genQuestion(R.mode, 1 + Math.floor(idx / 4), 1, R.live.difficulty, rand);
         // liveloppet: hjärtchansen måste seedas den med — annars skulle
-        // spelarna få olika hinder-serier
-        kind = rand() < 0.14 ? 'heart' : kinds[Math.floor(rand() * kinds.length)];
+        // spelarna få olika hinder-serier. Turbosträckans platser är
+        // hela hinder-seriens egendom — där kommer aldrig hjärtan.
+        kind = mini ? kinds[Math.floor(rand() * kinds.length)]
+            : rand() < 0.14 ? 'heart' : kinds[Math.floor(rand() * kinds.length)];
     } else {
-        q = genQuestion(R.mode, R.level, R.adapt);
+        const rand = Math.random;
+        q = mini ? genMiniQuestion(R.mode, rand) : genQuestion(R.mode, R.level, R.adapt);
         // solo: större chans när det går risigt — bounce-back-möjligheten
         // dyker upp just då den behövs som mest
         const heartChance = R.hearts <= 2 ? 0.38 : (R.hearts < 5 ? 0.2 : 0.12);
-        kind = Math.random() < heartChance ? 'heart' : kinds[Math.floor(Math.random() * kinds.length)];
+        kind = mini ? kinds[Math.floor(Math.random() * kinds.length)]
+            : Math.random() < heartChance ? 'heart' : kinds[Math.floor(Math.random() * kinds.length)];
     }
-    R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, w: 84, h: 74, kind, bobT: Math.random() * 6 });
+    // turbosträckans första mini förtjänar en liten fanfar i feed-backen
+    if (mini && !R.obstacles.some(o => o.mini)) {
+        R.feedback = { text: '⚡ Turbosträcka — små snabba hinder!', life: 80, color: '#f59e0b' };
+    }
+    const dims = mini ? { w: 56, h: 46 } : { w: 84, h: 74 };
+    R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, ...dims, kind, mini, bobT: Math.random() * 6 });
 }
 
 function tick() {
@@ -264,7 +307,12 @@ function tick() {
     for (const o of R.obstacles) { if (!frozen) o.x -= eff; }
     // spawn nästa hinder
     const last = R.obstacles[R.obstacles.length - 1];
-    const gap = Math.max(380, 560 - R.cleared * 8);
+    let gap = Math.max(380, 560 - R.cleared * 8);
+    // turbosträcka: tät avfyrling — hindren kommer i snabb följd så
+    // räven hoppar i rask takt. Kort gap både när förra var en mini
+    // och när nästa i kön är en mini (sträckans in- och utgång).
+    const seed = R.live ? R.live.seed : R.miniSeed;
+    if ((last && last.mini) || isMiniIdx(R.spawnIndex, seed)) gap = 235;
     if (!last || last.x < R.w - gap) spawnObstacle();
     // kollision?
     const px = R.px;
@@ -1431,7 +1479,7 @@ function drawObstacle(o) {
     }
     // frågan
     ctx.fillStyle = '#fef3c7';
-    ctx.font = '900 21px system-ui';
+    ctx.font = `900 ${o.mini ? 16 : 21}px system-ui`;
     ctx.textAlign = 'center';
     ctx.fillText(o.q.text, o.w / 2, o.h / 2 + 8);
     ctx.restore();
