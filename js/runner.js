@@ -318,8 +318,15 @@ function tick() {
     if (R.over) return;
     R.t += 1;
 
-    const speedUp = Math.min(2.2, R.cleared * 0.07);
-    R.speed = 2.3 + speedUp;
+    // Farten speglar flowet: en långsam basramp med framsteget, plus en
+    // flowbonus som växer med streaken. Missar man — kollision eller fel
+    // svar — nollställs streaken och därmed bonusen: världen saktar in,
+    // hindren kommer glesare i realtid och eleven får andrum att komma
+    // tillbaka. Farten glider mjukt mot målet istället för att hoppa,
+    // så inbromsningen känns som att räven reser sig efter snubbeln.
+    const base = 2.3 + Math.min(1.0, R.cleared * 0.04);
+    const flowBonus = Math.min(1.4, R.streak * 0.14);
+    R.speed += (base + flowBonus - R.speed) * 0.08;
     // slow-mo: obesvarat hinder nära? ge eleven tid att tänka — världen saktar in
     const px0 = 170;
     const nearest = R.obstacles.find(o => !o.answered);
