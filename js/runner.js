@@ -1111,7 +1111,18 @@ function submitAnswer() {
     if (val === o.q.answer) clearObstacle(o);
     else {
         playSound('wrong');
-        R.feedback = { text: '🤔 Inte riktigt — räkna om!', life: 55, color: '#d97706' };
+        if (o.kind === 'heart') {
+            // hjärtat tål bara ett försök — annars skulle man kunna
+            // spamma gissningar. Det krossas, men inget annat straff:
+            // man förlorar möjligheten, inte något man hade.
+            o.answered = true;
+            o.gone = true;
+            burst(o.x, 255 + (o.yOff || 0), '#f43f5e', 12);
+            burst(o.x, 265 + (o.yOff || 0), '#94a3b8', 8);
+            R.feedback = { text: '💔 Aj — hjärtat krossades!', life: 60, color: '#dc2626' };
+        } else {
+            R.feedback = { text: '🤔 Inte riktigt — räkna om!', life: 55, color: '#d97706' };
+        }
         if (!R.live) R.adapt = Math.max(0.4, R.adapt * 0.9);
         R.typed = '';
         renderNumpad();
