@@ -271,7 +271,7 @@ function spawnObstacle(x) {
         // egendom — där kommer aldrig hjärtan.
         kind = star ? 'star'
             : mini ? kinds[Math.floor(rand() * kinds.length)]
-            : rand() < 0.14 ? 'heart' : kinds[Math.floor(rand() * kinds.length)];
+            : (() => { const kr = rand(); return kr < 0.14 ? 'heart' : kr < 0.2 ? 'star' : kinds[Math.floor(rand() * kinds.length)]; })();
     } else {
         const rand = Math.random;
         if (star) q = genQuestion(R.mode, Math.max(1, R.level - 2), R.adapt * 0.8);
@@ -280,16 +280,21 @@ function spawnObstacle(x) {
         // solo: större chans när det går risigt — bounce-back-möjligheten
         // dyker upp just då den behövs som mest
         const heartChance = R.hearts <= 2 ? 0.38 : (R.hearts < 5 ? 0.2 : 0.12);
+        // solo-stjärnor kan också dyka upp fristående, precis som
+        // hjärtan — ren bonuschans med samma regel: ett försök,
+        // sen är den borta. Lägre chans än hjärtan eftersom rushen
+        // är ett kraftfullare byte.
         kind = star ? 'star'
             : mini ? kinds[Math.floor(Math.random() * kinds.length)]
-            : Math.random() < heartChance ? 'heart' : kinds[Math.floor(Math.random() * kinds.length)];
+            : Math.random() < heartChance ? 'heart'
+            : Math.random() < 0.07 ? 'star' : kinds[Math.floor(Math.random() * kinds.length)];
     }
     // turbosträckans första mini förtjänar en liten annons i feedbacken
     if (mini && idx - block * MINI_BLOCK === MINI_SLOTS[0]) {
         R.feedback = { text: '⚡ Turbosträcka — klara alla tre för rushstjärnan!', life: 90, color: '#f59e0b' };
     }
     if (star) {
-        R.obstacles.push({ x: x ?? R.w + 100, q, answered: broken, w: 84, h: 74, kind: 'star', star: true, dead: broken, block, bobT: Math.random() * 6 });
+        R.obstacles.push({ x: x ?? R.w + 100, q, answered: broken, w: 84, h: 74, kind: 'star', star: true, streakStar: true, dead: broken, block, bobT: Math.random() * 6 });
         return;
     }
     const dims = mini ? { w: 56, h: 46 } : { w: 84, h: 74 };
@@ -331,6 +336,16 @@ function tick() {
             vx: -3 - Math.random() * 3, vy: -1 + Math.random() * 2,
             life: 14 + Math.random() * 10, color: '#fbbf24', r: 2 + Math.random() * 2
         });
+        // fartlinjer som zipsar förbi — rushkänslan lever i periferin
+        if (R.t % 2 === 0) {
+            R.particles.push({
+                x: R.w + 30, y: 40 + Math.random() * 330,
+                vx: -(14 + Math.random() * 10), vy: 0,
+                life: 20 + Math.random() * 14, color: 'rgba(255,255,255,0.75)', r: 1.5, streak: 26 + Math.random() * 30
+            });
+        }
+        // mikroskakning — världen vibrerar av farten
+        R.shakeT = Math.max(R.shakeT, 1.6);
         if (R.rush.dist <= 0) {
             R.rush = null;
             R.feedback = { text: '💨 Rushen är över — tillbaka till tempot!', life: 60, color: '#f59e0b' };
@@ -357,8 +372,9 @@ function tick() {
     // och när nästa i kön är en mini (sträckans in- och utgång).
     const seed = R.live ? R.live.seed : R.miniSeed;
     if ((last && last.mini) || isMiniIdx(R.spawnIndex, seed) || isStarIdx(R.spawnIndex, seed)) gap = 235;
-    // under rushen spawngas inget — stråket är medvetet hinderfritt
-    if (!R.rush && (!last || last.x < R.w - gap)) spawnObstacle();
+    // hindren fortsätter spawnas under rushen — hela poängen är ju
+    // demoleringsruschen: det ska finnas saker att plöja igenom!
+    if (!last || last.x < R.w - gap) spawnObstacle();
     // kollision?
     const px = R.px;
     for (const o of R.obstacles) {
@@ -474,7 +490,7 @@ function breakTurbo(block) {
     R.brokenTurbo = R.brokenTurbo || {};
     R.brokenTurbo[block] = true;
     for (const other of R.obstacles) {
-        if (other.block === block && !other.answered && (other.mini || other.kind === 'star')) {
+        if (other.block === block && !other.answered && (other.mini || other.streakStar)) {
             other.answered = true;
             other.gone = true;
             burst(other.x, other.kind === 'star' ? 255 : 320, '#fbbf24', 10);
@@ -516,7 +532,8 @@ function clearObstacle(o) {
         o.gone = true;
         burst(o.x, 255, '#fbbf24', 24);
         burst(o.x + 16, 240, '#fde68a', 14);
-        R.rush = { dist: 900 }; // 900px = 45 meter
+        R.rush = { dist: 1600 }; // 1600px = 80 meter — en ordentlig demolition-rus
+        R.flashT = 14; // blixt av guld när rushen tar av
         praise = `🌟 RUSH! Full fart — ${praise.toLowerCase()}`;
         playSound('rush');
     } else {
@@ -1476,9 +1493,28 @@ function draw() {
     for (const p of R.particles) {
         ctx.globalAlpha = Math.min(1, p.life / 18);
         ctx.fillStyle = p.color;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+        if (p.streak) {
+            // fartlinje — utdragen horisontell strimma
+            ctx.fillRect(p.x, p.y, p.streak, p.r);
+        } else {
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+        }
     }
     ctx.globalAlpha = 1;
+    // rushatmosfär: gyllene vinjett i kanterna medan rushen pågår,
+    // och en kort vit-gul blixt i upptakten
+    if (R.rush) {
+        const vin = ctx.createRadialGradient(w / 2, h / 2, h * 0.32, w / 2, h / 2, h * 0.95);
+        vin.addColorStop(0, 'rgba(251, 191, 36, 0)');
+        vin.addColorStop(1, 'rgba(251, 191, 36, 0.22)');
+        ctx.fillStyle = vin;
+        ctx.fillRect(-10, -10, w + 20, h + 20);
+    }
+    if (R.flashT > 0) {
+        ctx.fillStyle = `rgba(254, 243, 199, ${R.flashT / 14 * 0.55})`;
+        ctx.fillRect(-10, -10, w + 20, h + 20);
+        R.flashT -= 1;
+    }
     // feedback-text
     if (R.feedback && R.feedback.life > 0) {
         ctx.font = '900 26px system-ui';
