@@ -60,6 +60,36 @@ function saveRunnerHighscore(mode, result) {
 // addition/subtraktion innehåller bara ental (1–9) de första nivåerna —
 // mjukstart oavsett svårighetsgrad, exakt som i övningarna
 
+// 💡 Scaffoldade tips — ZPD-ställningen. Upprepade fel på samma
+// hinder betyder att frågan ligger utanför elevens zon; tipset ger
+// en STRATEGI (inte svaret) som flyttar frågan inom räckhåll.
+function makeHint(text) {
+    const addM = text.match(/^(\d+) \+ (\d+)$/);
+    if (addM) {
+        const a = +addM[1], b = +addM[2];
+        const big = Math.max(a, b), small = Math.min(a, b);
+        // tioläges-brygga: t.ex. 8 + 5 → 8 + 2 = 10, sedan 10 + 3
+        const ones = big % 10;
+        if (ones !== 0 && ones + small > 10 && big < 100 && small <= 9) {
+            const toTen = 10 - ones, rest = small - toTen;
+            return `💡 Tips: dela upp! ${big} + ${toTen} = ${big + toTen} — sedan ${big + toTen} + ${rest} = ?`;
+        }
+        return `💡 Tips: börja på ${big} och räkna upp ${small} steg till`;
+    }
+    const subM = text.match(/^(\d+) − (\d+)$/);
+    if (subM) {
+        const a = +subM[1], b = +subM[2];
+        return `💡 Tips: räkna upp från ${b} till ${a} — hur många steg är det?`;
+    }
+    const mulM = text.match(/^(\d+) × (\d+)$/);
+    if (mulM) {
+        const a = +mulM[1], b = +mulM[2];
+        const small = Math.min(a, b), big = Math.max(a, b);
+        return `💡 Tips: ${small} × ${big} är ${big} + ${big}${small > 2 ? ' + …' : ''} (${small} gånger)`;
+    }
+    return '💡 Tips: räkna en bit i taget';
+}
+
 // Nivåtrappan för +/−: varje nivå har sina EGNA tak, så stegen blir
 // många och små istället för de gamla platta banden (nivå 1–3 var
 // identiska, sen kom en klippa rakt in i 100% tvåsiffrigt).
@@ -139,6 +169,20 @@ function genMiniQuestion(mode, rand, levelNum = 1) {
 // samma sträckor var för sig. Varje block om 8 hinder slumpar (med
 // egen seed) om platserna 3–5 i blocket blir en turbosträcka.
 const MINI_BLOCK = 8, MINI_SLOTS = [3, 4, 5];
+
+// spelbara figurer — barn älskar att välja sin egen löpare. Rent
+// kosmetiskt men stort engagemang per arbetsminut.
+const RUNNER_CHARS = ['🦊', '🐰', '🦁', '🐸', '🐼', '🦄'];
+function runnerChar() {
+    const c = localStorage.getItem('runnerChar') || '🦊';
+    return RUNNER_CHARS.includes(c) ? c : '🦊';
+}
+export function runnerPickChar(c) {
+    if (!RUNNER_CHARS.includes(c)) return;
+    localStorage.setItem('runnerChar', c);
+    playSound('click');
+    showRunnerMenu();
+}
 function isMiniIdx(idx, seed) {
     const block = Math.floor(idx / MINI_BLOCK);
     const slot = idx - block * MINI_BLOCK;
@@ -188,6 +232,16 @@ export function closeRunner() {
 function showRunnerMenu() {
     document.getElementById('runner-menu').classList.remove('hidden');
     document.getElementById('runner-game').classList.add('hidden');
+    const cur = runnerChar();
+    const hero = document.getElementById('runner-hero');
+    if (hero) hero.textContent = cur;
+    const charsEl = document.getElementById('runner-chars');
+    if (charsEl) {
+        charsEl.innerHTML = '<div class="text-sky-200 font-bold text-xs mb-1.5 uppercase tracking-wide">Välj din löpare</div>' +
+            '<div class="flex gap-2 justify-center">' + RUNNER_CHARS.map(c =>
+                `<button onclick="runnerPickChar('${c}')" class="text-3xl w-12 h-12 rounded-xl transition-all ${c === cur ? 'bg-amber-300/90 scale-110 shadow-lg ring-2 ring-amber-200' : 'bg-white/10 hover:bg-white/25'}">${c}</button>`
+            ).join('') + '</div>';
+    }
     document.getElementById('runner-modes').innerHTML = Object.entries(MODES).map(([k, m]) =>
         `<button onclick="runnerGo('${k}')" class="runner-mode-btn">${m.icon}<span>${m.label}</span></button>`).join('') +
         `<button onclick="openRunnerLiveLobby()" class="runner-mode-btn runner-mode-live">⚡<span>Live-race</span></button>`;
@@ -224,6 +278,7 @@ export function runnerGo(mode, liveSetup = null) {
         speed: 2.3, dist: 0, t: 0,
         hearts: 5, streak: 0, best: 0, cleared: 0, resolved: 0, hits: 0, spawnIndex: 0, miniSeed: Math.floor(Math.random() * 1e9),
         level: 1, inLevel: 0, need: 4, levelBannerT: 0, adapt: 0.55,
+        recordMeters: (loadRunnerHighscores()[mode] || {}).meters || 0, recordBeaten: false,
         obstacles: [], particles: [], birds: [], birdTimer: 120, rockets: [], fireworkShow: null, lastHeartSpawn: -9, flames: [],
         clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
         playerY: 0, jumpT: -1, stumbleT: 0, recoverT: 0, px: 170, dash: null,
@@ -361,6 +416,14 @@ function tick() {
     const eff = R.speed * speedScale * (R.rush ? 3 : 1);
     R.slowmo = slowmo;
     R.dist += eff;
+    // rekordjakten: passera personbästat firas direkt — målet som
+    // drev löpningen är uppnått mitt i den, inte bara vid game over
+    if (!R.live && !R.recordBeaten && R.recordMeters > 0 && runnerMeters(R.dist) > R.recordMeters) {
+        R.recordBeaten = true;
+        R.feedback = { text: '🏆 NYTT REKORD — du springer dig förbi ditt bästa jag!', life: 100, color: '#f59e0b' };
+        burst(R.px + 30, 250, '#fbbf24', 18);
+        playSound('fanfare');
+    }
     if (R.rush) {
         R.rush.dist -= eff;
         // gnistspår i rävens kölvatten under rushen
@@ -600,7 +663,10 @@ function clearObstacle(o) {
     o.answered = true;
     o.clearedByDash = true;
     R.dip = 0; // ett rätt svar bryter miss-serien — dippen får inte fördjupas mer
-    R.streak += 1;
+    // avskrivna svar (visade efter tre misslyckanden) är streak-neutrala:
+    // de bygger ingen kombo men straffar inte heller — igenkänning är
+    // inte behärskning, men det är heller inte misslyckande
+    if (!o.answerShown) R.streak += 1;
     R.cleared += 1;
     R.resolved += 1;
     if (!R.live) R.adapt = Math.min(1.6, R.adapt * 1.06);
@@ -1404,7 +1470,19 @@ function submitAnswer() {
                 ? { text: '💫 Aj — stjärnan krossades!', life: 60, color: '#dc2626' }
                 : { text: '💔 Aj — hjärtat krossades!', life: 60, color: '#dc2626' };
         } else {
-            R.feedback = { text: '🤔 Inte riktigt — räkna om!', life: 55, color: '#d97706' };
+            o.wrongs = (o.wrongs || 0) + 1;
+            if (o.wrongs >= 3) {
+                // ställningens sista steg: visa svaret och låt eleven
+                // skriva det — igenkänning är också övning, och flödet
+                // överlever. Avskrivning bygger ingen streak men
+                // förstör den inte heller.
+                R.feedback = { text: `👀 ${o.q.text} = ${o.q.answer} — skriv ${o.q.answer} så lär du känna den!`, life: 160, color: '#7c3aed' };
+                o.answerShown = true;
+            } else if (o.wrongs === 2) {
+                R.feedback = { text: makeHint(o.q.text), life: 130, color: '#0369a1' };
+            } else {
+                R.feedback = { text: '🤔 Inte riktigt — räkna om!', life: 55, color: '#d97706' };
+            }
         }
         if (!R.live) R.adapt = Math.max(0.4, R.adapt * 0.9);
         R.typed = '';
@@ -1682,6 +1760,19 @@ function draw() {
         const meterText = `${runnerMeters(R.dist)} m`;
         ctx.strokeText(meterText, w - 14, 61);
         ctx.fillText(meterText, w - 14, 61);
+        // rekordjakten syns i HUD:en när den är inom räckhåll — ett
+        // konkret mål att jaga gör varje meter meningsfull
+        if (R.recordMeters > 0 && !R.recordBeaten) {
+            const left = R.recordMeters - runnerMeters(R.dist);
+            if (left > 0 && left < 120) {
+                ctx.font = '800 13px system-ui';
+                const chase = `🎯 ${left} m till rekordet!`;
+                ctx.strokeText(chase, w - 14, 82);
+                ctx.fillStyle = '#b45309';
+                ctx.fillText(chase, w - 14, 82);
+                ctx.fillStyle = '#0c4a6e';
+            }
+        }
     }
     if (R.live) drawRunnerLiveScoreboard();
     ctx.restore();
@@ -1956,6 +2047,6 @@ function drawPlayer() {
     ctx.font = '64px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#292524'; // solid — skuggans 18%-fillStyle får inte ärvas
-    ctx.fillText('🦊', 0, 20);
+    ctx.fillText(runnerChar(), 0, 20);
     ctx.restore();
 }
