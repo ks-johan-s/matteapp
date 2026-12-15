@@ -226,7 +226,7 @@ export function runnerGo(mode, liveSetup = null) {
         level: 1, inLevel: 0, need: 4, levelBannerT: 0, adapt: 0.55,
         obstacles: [], particles: [], birds: [], birdTimer: 120, rockets: [], fireworkShow: null, lastHeartSpawn: -9,
         clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
-        playerY: 0, jumpT: -1, stumbleT: 0, px: 170, dash: null,
+        playerY: 0, jumpT: -1, stumbleT: 0, recoverT: 0, px: 170, dash: null,
         typed: '', feedback: null, over: false, shakeT: 0,
         live: liveSetup ? {
             seed: liveSetup.seed,
@@ -326,7 +326,16 @@ function tick() {
     // så inbromsningen känns som att räven reser sig efter snubbeln.
     const base = 2.3 + Math.min(1.0, R.cleared * 0.04);
     const flowBonus = Math.min(1.4, R.streak * 0.14);
-    R.speed += (base + flowBonus - R.speed) * 0.08;
+    let target = base + flowBonus;
+    // snubbeldippen: efter en kollision sjunker farten mot drygt halva
+    // normala och hämtar sig linjärt över ~2.7 sekunder — rampen upp
+    // blir tydlig och nästa hinder anländer i lugnare tempo medan
+    // eleven samlar sig. Zonen av proximal utveckling, i fartform.
+    if (R.recoverT > 0) {
+        const rec = 1 - R.recoverT / 160; // 0 vid smällen → 1 när återhämtad
+        target *= 0.55 + 0.45 * rec;
+    }
+    R.speed += (target - R.speed) * 0.08;
     // slow-mo: obesvarat hinder nära? ge eleven tid att tänka — världen saktar in
     const px0 = 170;
     const nearest = R.obstacles.find(o => !o.answered);
@@ -394,6 +403,7 @@ function tick() {
     R.birds = R.birds.filter(b => b.x > -40);
     if (R.live) tickRunnerOpponent();
     if (R.levelBannerT > 0) R.levelBannerT -= 1;
+    if (R.recoverT > 0) R.recoverT -= 1;
     // ingen paus vid nivåkiftet — firandet händer i bakgrunden medan
     // räven springer vidare. Flödet är själva belöningen i en runner.
     for (const o of R.obstacles) o.x -= eff;
@@ -520,10 +530,11 @@ function hitObstacle(o, wasWrong) {
     o.answered = true;
     R.hearts -= 1;
     R.streak = 0;
-    if (!R.live) R.adapt = Math.max(0.4, R.adapt * 0.75); // adaptivt: nästa frågor blir enklare
+    if (!R.live) R.adapt = Math.max(0.4, R.adapt * 0.68); // adaptivt: nästa frågor blir märkbart enklare
     R.resolved += 1;
     R.hits += 1;
     R.stumbleT = 30;
+    R.recoverT = 160; // snubbeldippen — djup andhämtning efter träffen
     R.shakeT = 18;
     R.typed = '';
     renderNumpad();
