@@ -787,7 +787,6 @@ export function renderGuidedAlgoGrid() {
             html += `<div class="math-grid-cell pv-col-${place}" style="${spanStyle(divLen + 2 + idx)}">
                 <input id="algo-ans-${idx}" maxlength="1" inputmode="numeric"
                     oninput="if(this.value && document.getElementById('algo-ans-${idx + 1}')) document.getElementById('algo-ans-${idx + 1}').focus()"
-                    onkeydown="algoAnsKey(event, ${idx})"
                     class="math-grid-input pv-num pv-${place}">
             </div>`;
         }
@@ -805,6 +804,7 @@ export function renderGuidedAlgoGrid() {
         </div>`;
         html += `</div>`;
         container.innerHTML = html;
+        container.onkeydown = algoGridArrowNav;
         return;
     }
 
@@ -843,7 +843,6 @@ export function renderGuidedAlgoGrid() {
             html += `<div class="math-grid-cell ${isDig(c) ? `pv-col-${place(c)}` : ''}">${isDig(c) ? `
                 <input id="algo-p1-${pos}" maxlength="1" inputmode="numeric"
                     oninput="if(this.value && document.getElementById('algo-p1-${pos - 1}')) document.getElementById('algo-p1-${pos - 1}').focus()"
-                    onkeydown="algoRowKey(event, 'algo-p1', ${pos})"
                     class="math-grid-input pv-num pv-${place(c)}">` : ''}</div>`;
         }
         for (let c = 0; c < cols; c++) {
@@ -851,7 +850,6 @@ export function renderGuidedAlgoGrid() {
             html += `<div class="math-grid-cell ${isDig(c) ? `pv-col-${place(c)}` : ''}">${c === 0 ? '<span class="text-sky-600">+</span>' : (c <= digits && pos >= 0 ? `
                 <input id="algo-p2-${pos}" maxlength="1" inputmode="numeric"
                     oninput="if(this.value && document.getElementById('algo-p2-${pos - 1}')) document.getElementById('algo-p2-${pos - 1}').focus()"
-                    onkeydown="algoRowKey(event, 'algo-p2', ${pos})"
                     class="math-grid-input pv-num pv-${place(c)}">` : '')}</div>`;
         }
         html += lineDiv;
@@ -861,12 +859,12 @@ export function renderGuidedAlgoGrid() {
             html += `<div class="math-grid-cell ${isDig(c) ? `pv-col-${place(c)}` : ''}">${isDig(c) ? `
                 <input id="algo-ans-${idx}" maxlength="1" inputmode="numeric"
                     oninput="if(this.value && document.getElementById('algo-ans-${idx - 1}')) document.getElementById('algo-ans-${idx - 1}').focus()"
-                    onkeydown="algoAnsKey(event, ${idx})"
                     class="math-grid-input pv-num pv-${place(c)}">
                 ${isCarryCol ? topInput : ''}` : ''}</div>`;
         }
         html += `</div>`;
         container.innerHTML = html;
+        container.onkeydown = algoGridArrowNav;
         return;
     }
 
@@ -931,7 +929,6 @@ export function renderGuidedAlgoGrid() {
                 <div class="math-grid-cell pv-col-${place}">
                     <input id="algo-ans-${idx}" maxlength="1" inputmode="numeric"
                         oninput="if(this.value && document.getElementById('algo-ans-${prevIdx}')) document.getElementById('algo-ans-${prevIdx}').focus()"
-                        onkeydown="algoAnsKey(event, ${idx})"
                         class="math-grid-input pv-num pv-${place}">
                 </div>
             `;
@@ -939,6 +936,7 @@ export function renderGuidedAlgoGrid() {
     }
     html += `</div>`;
     container.innerHTML = html;
+    container.onkeydown = algoGridArrowNav;
 }
 
 export function buildBlankAlgoSheet() {
@@ -999,19 +997,46 @@ export function toggleBlankStrikeMode() {
 }
 
 // Piltangenter i svarsrutorna: vänster/höger flyttar rumsligt.
-export function algoAnsKey(e, idx) {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (step == null) return;
-    const next = document.getElementById(`algo-ans-${idx + step}`);
-    if (next) { e.preventDefault(); next.focus(); next.select(); }
-}
-
-// Samma pilnavigering för delresultatraderna i ×2-uppställningen.
-export function algoRowKey(e, rowId, idx) {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (step == null) return;
-    const next = document.getElementById(`${rowId}-${idx + step}`);
-    if (next) { e.preventDefault(); next.focus(); next.select(); }
+// Pilnavigering i den guidade uppställningen — helt geometrisk.
+// Rutorna betyder olika saker beroende på räknesätt (minnessiffra,
+// delresultat, svarssiffra, marginalanteckning, rester i division),
+// men visuellt ligger de alltid i ett rutnät. Pilarna flyttar därför
+// till den inmatningsruta som ligger närmast i pilens riktning, med
+// extra vikt på att hålla kolumnen (upp/ner) respektive raden
+// (vänster/höger). Upp från en svarsruta träffar minnessiffran
+// ovanför — oavsett räknesätt, utan specialfall per layout.
+export function algoGridArrowNav(e) {
+    const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+    if (!dir) return;
+    const current = e.target;
+    if (!(current instanceof HTMLInputElement)) return;
+    const container = document.getElementById('algo-grid-container');
+    if (!container) return;
+    const inputs = [...container.querySelectorAll('input')];
+    if (inputs.length < 2) return;
+    const cur = current.getBoundingClientRect();
+    const cx = cur.left + cur.width / 2, cy = cur.top + cur.height / 2;
+    let best = null, bestScore = Infinity;
+    for (const inp of inputs) {
+        if (inp === current) continue;
+        const r = inp.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const dx = x - cx, dy = y - cy;
+        let primary, perp;
+        if (dir === 'left') { if (dx > -3) continue; primary = -dx; perp = Math.abs(dy); }
+        else if (dir === 'right') { if (dx < 3) continue; primary = dx; perp = Math.abs(dy); }
+        else if (dir === 'up') { if (dy > -3) continue; primary = -dy; perp = Math.abs(dx); }
+        else { if (dy < 3) continue; primary = dy; perp = Math.abs(dx); }
+        // kolumn-/radlojaliteten väger tyngre än närheten — annars
+        // skulle diagonalhopp kännas slumpmässiga
+        const score = primary + perp * 2.2;
+        if (score < bestScore) { bestScore = score; best = inp; }
+    }
+    if (best) {
+        e.preventDefault();
+        best.focus();
+        best.select();
+    }
 }
 
 export function clearBlankSheet() {
