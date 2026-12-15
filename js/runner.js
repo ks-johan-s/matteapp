@@ -356,6 +356,17 @@ function tick() {
         R.shakeT = Math.max(R.shakeT, 1.6);
         if (R.rush.dist <= 0) {
             R.rush = null;
+            // landa aldrig mitt i ett hinder! Rushens sista svep tar
+            // allt inom reaktionszonen framför räven — närmaste hinder
+            // man möter ligger alltid utanför slowmo-gränsen, så det
+            // finns tid att läsa frågan innan den är framme.
+            const pxEnd = R.px;
+            for (const o of R.obstacles) {
+                if (!o.answered && o.kind !== 'heart' && o.kind !== 'star' && o.x > pxEnd - 20 && o.x < pxEnd + 460) {
+                    demolish(o);
+                }
+            }
+            R.flashT = Math.max(R.flashT, 8); // ett sista gyllene bloss
             R.feedback = { text: '💨 Rushen är över — tillbaka till tempot!', life: 60, color: '#f59e0b' };
         }
     }
@@ -404,19 +415,7 @@ function tick() {
             // i snabb följd. Men rushstjärnan är då förstörd den med.
             if (o.mini) breakTurbo(o.block);
         } else if (R.rush && !o.answered && o.kind !== 'heart' && o.kind !== 'star' && o.x < px + 60) {
-            // rushen spränger allt i vägen — i liveloppet ger sprängda
-            // hinder baspoäng (utan fart-/streakbonus: ingen skicklighet
-            // visades per hinder, men stjärnfrågan var ju själva provet).
-            // Annars skulle rushen paradoxalt kosta poäng i ett läge
-            // där poängen avgör — en belöning får inte vara en fälla.
-            o.answered = true;
-            o.gone = true;
-            burst(o.x, 310, '#fbbf24', 12);
-            burst(o.x + 14, 300, '#94a3b8', 8);
-            if (R.live) {
-                R.live.score += 10;
-                sendRunnerState();
-            }
+            demolish(o); // rushen spränger allt i vägen
         }
         // fångat hjärta sugs mot räven och ploppar i en hjärtexplosion
         if (o.magnet) {
@@ -583,6 +582,22 @@ function clearObstacle(o) {
     }
     sendRunnerState();
 
+}
+
+// rushen spränger hinder ur vägen — i liveloppet ger sprängda hinder
+// baspoäng (utan fart-/streakbonus: ingen skicklighet visades per
+// hinder, men stjärnfrågan var ju själva provet). Annars skulle
+// rushen paradoxalt kosta poäng i ett läge där poängen avgör —
+// en belöning får inte vara en fälla.
+function demolish(o) {
+    o.answered = true;
+    o.gone = true;
+    burst(o.x, 310, '#fbbf24', 12);
+    burst(o.x + 14, 300, '#94a3b8', 8);
+    if (R.live) {
+        R.live.score += 10;
+        sendRunnerState();
+    }
 }
 
 function burst(x, y, color, n) {
