@@ -271,7 +271,12 @@ function spawnObstacle(x) {
         // egendom — där kommer aldrig hjärtan.
         kind = star ? 'star'
             : mini ? kinds[Math.floor(rand() * kinds.length)]
-            : (() => { const kr = rand(); return kr < 0.14 ? 'heart' : kr < 0.2 ? 'star' : kinds[Math.floor(rand() * kinds.length)]; })();
+            // Inga flygande hjärtan i livelopp: överlevnad ska vara ren
+            // färdighet, inte vem som hinner fånga extra liv. Racen blir
+            // tätare och rättvisare — man kraschar när man kraschar.
+            // Stjärnorna får vara kvar: deras rush belönar stjärnfrågans
+            // skicklighet och demoleringen ger numera poäng (nedan).
+            : (() => { const kr = rand(); return kr < 0.06 ? 'star' : kinds[Math.floor(rand() * kinds.length)]; })();
     } else {
         const rand = Math.random;
         if (star) q = genQuestion(R.mode, Math.max(1, R.level - 2), R.adapt * 0.8);
@@ -396,12 +401,19 @@ function tick() {
             // i snabb följd. Men rushstjärnan är då förstörd den med.
             if (o.mini) breakTurbo(o.block);
         } else if (R.rush && !o.answered && o.kind !== 'heart' && o.kind !== 'star' && o.x < px + 60) {
-            // rushen spränger allt i vägen — ren obesvärad fartglädje,
-            // inga poäng men inga bekymmer heller
+            // rushen spränger allt i vägen — i liveloppet ger sprängda
+            // hinder baspoäng (utan fart-/streakbonus: ingen skicklighet
+            // visades per hinder, men stjärnfrågan var ju själva provet).
+            // Annars skulle rushen paradoxalt kosta poäng i ett läge
+            // där poängen avgör — en belöning får inte vara en fälla.
             o.answered = true;
             o.gone = true;
             burst(o.x, 310, '#fbbf24', 12);
             burst(o.x + 14, 300, '#94a3b8', 8);
+            if (R.live) {
+                R.live.score += 10;
+                sendRunnerState();
+            }
         }
         // fångat hjärta sugs mot räven och ploppar i en hjärtexplosion
         if (o.magnet) {
