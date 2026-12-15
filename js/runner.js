@@ -1553,7 +1553,14 @@ export function renderNumpad() {
         const o = answerTarget();
         R._choiceFor = o || null;
         if (!o || !o.options) {
-            el.innerHTML = '<div class="runner-typed">&nbsp;</div>';
+            // inget hinder just nu — men layouten får INTE kollapsa,
+            // då hoppar hela spelytan vertikalt vid varje hindermellanrum.
+            // Osynliga platshållarknappar håller exakt samma höjd.
+            el.innerHTML = `
+                <div class="text-sky-100 font-bold text-center text-sm mb-1.5">&nbsp;</div>
+                <div class="runner-choice-keys" style="visibility:hidden" aria-hidden="true">
+                    ${[0, 0, 0, 0].map(() => `<button class="runner-key runner-choice-key" tabindex="-1">0</button>`).join('')}
+                </div>`;
             return;
         }
         el.innerHTML = `
