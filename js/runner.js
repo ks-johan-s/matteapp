@@ -224,7 +224,7 @@ export function runnerGo(mode, liveSetup = null) {
         speed: 2.3, dist: 0, t: 0,
         hearts: 5, streak: 0, best: 0, cleared: 0, resolved: 0, hits: 0, spawnIndex: 0, miniSeed: Math.floor(Math.random() * 1e9),
         level: 1, inLevel: 0, need: 4, levelBannerT: 0, adapt: 0.55,
-        obstacles: [], particles: [], birds: [], birdTimer: 120, rockets: [], fireworkShow: null, lastHeartSpawn: -9,
+        obstacles: [], particles: [], birds: [], birdTimer: 120, rockets: [], fireworkShow: null, lastHeartSpawn: -9, flames: [],
         clouds: Array.from({ length: 5 }, (_, i) => ({ x: i * 220 + Math.random() * 100, y: 30 + Math.random() * 80, s: 0.6 + Math.random() * 0.7 })),
         playerY: 0, jumpT: -1, stumbleT: 0, recoverT: 0, px: 170, dash: null,
         typed: '', feedback: null, over: false, shakeT: 0,
@@ -510,16 +510,43 @@ function tick() {
         }
     }
     R.rockets = R.rockets.filter(rk => !rk.dead);
-    // het kombo? räven lämnar glödande gnistor efter sig
-    if (R.streak >= 3 && R.t % (R.streak >= 8 ? 3 : 6) === 0) {
-        R.particles.push({
-            x: R.px - 20 + Math.random() * 20, y: 300 + Math.random() * 45,
-            vx: -1.5 - Math.random() * 2, vy: -1.5 - Math.random() * 1.5,
-            life: 16 + Math.random() * 12,
-            color: R.streak >= 8 ? '#f97316' : R.streak >= 5 ? '#fbbf24' : '#fde68a',
-            r: 1.5 + Math.random() * 2
-        });
+    // 🔥 on fire! Flammor reser sig ur räven när kombon brinner —
+    // tier 1 (streak 3): sparsamma lågor, tier 2 (5): stadig eld,
+    // tier 3 (8+): dånande inferno med flygande gnister. Flammorna
+    // dras bakåt av farten, precis som en riktig eld i medvind.
+    if (R.streak >= 3) {
+        const tier = R.streak >= 8 ? 3 : R.streak >= 5 ? 2 : 1;
+        const every = tier === 3 ? 1 : tier === 2 ? 2 : 4;
+        if (R.t % every === 0 && R.flames.length < 130) {
+            const py = 372 - Math.abs(Math.sin(R.stride || 0)) * 7; // rävens marknivå
+            R.flames.push({
+                x: R.px - 18 + Math.random() * 36,
+                y: py - 14 - Math.random() * 34,
+                vx: -(0.4 + Math.random() * 1.2) - R.speed * 0.25, // elden släpar efter i farten
+                vy: -(1.6 + Math.random() * 1.8 + tier * 0.5),
+                life: 0, maxLife: 24 + Math.random() * 16 + tier * 5,
+                r: (5 + Math.random() * 5) * (0.75 + tier * 0.35),
+                seed: Math.random() * 10
+            });
+        }
+        // inferno: extra gnistor som yr iväg uppåt
+        if (tier === 3 && R.t % 4 === 0) {
+            R.particles.push({
+                x: R.px - 10 + Math.random() * 25, y: 320 - Math.random() * 40,
+                vx: -1 + Math.random() * 2, vy: -(2.5 + Math.random() * 2.5),
+                life: 22 + Math.random() * 14, color: Math.random() < 0.5 ? '#fbbf24' : '#f97316',
+                r: 1 + Math.random() * 1.8
+            });
+        }
     }
+    // flammornas livscykel: stig, fladdra, svalna
+    for (const f of R.flames) {
+        f.life += 1;
+        f.x += f.vx + Math.sin(f.life * 0.4 + f.seed) * 0.7; // fladder
+        f.y += f.vy;
+        f.vy *= 0.985; // stigningen mattas
+    }
+    R.flames = R.flames.filter(f => f.life < f.maxLife);
     if (R.jumpT >= 0) { R.jumpT += 1; if (R.jumpT > 44) R.jumpT = -1; }
     if (R.stumbleT > 0) R.stumbleT -= 1;
     if (R.shakeT > 0) R.shakeT -= 1;
@@ -1888,6 +1915,32 @@ function drawPlayer() {
         ctx.beginPath();
         ctx.arc(px, y - 26, radius, 0, 7);
         ctx.fill();
+    }
+    // flammorna — två toner per flamma: mättad orange yttre låga med
+    // en hetare gulvit kärna. Normal blending med starka färger —
+    // additiv glöd försvinner mot den ljusa himlen. Unga flammor är
+    // hetast, åldrande svalnar de till djuprött och dör uppåt.
+    if (R.flames.length) {
+        for (const f of R.flames) {
+            const t = f.life / f.maxLife; // 0 ung → 1 död
+            const shrink = 1 - t * 0.7;
+            const rr = f.r * shrink;
+            if (rr < 0.5) continue;
+            let outer, inner;
+            if (t < 0.4) { outer = 'rgba(249, 115, 22, 0.75)'; inner = 'rgba(254, 230, 120, 0.85)'; }
+            else if (t < 0.75) { outer = 'rgba(234, 88, 12, 0.6)'; inner = 'rgba(251, 160, 50, 0.7)'; }
+            else { outer = 'rgba(200, 50, 30, 0.4)'; inner = 'rgba(234, 100, 40, 0.5)'; }
+            // yttre lågan — lite avlång uppåt som en riktig flamma
+            ctx.fillStyle = outer;
+            ctx.beginPath();
+            ctx.ellipse(f.x, f.y - rr * 0.35, rr * 0.8, rr * 1.25, 0, 0, 7);
+            ctx.fill();
+            // den heta kärnan
+            ctx.fillStyle = inner;
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, rr * 0.5, 0, 7);
+            ctx.fill();
+        }
     }
     ctx.save();
     ctx.translate(px, y - 46);
