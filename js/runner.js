@@ -241,7 +241,10 @@ const MINI_BLOCK = 8, MINI_SLOTS = [3, 4, 5];
 
 // spelbara figurer — barn älskar att välja sin egen löpare. Rent
 // kosmetiskt men stort engagemang per arbetsminut.
+// emoji i profil som tittar åt VÄNSTER måste spegelvändas — annars
+// springer figuren baklänges. Frontala ansikten behöver inget.
 const RUNNER_CHARS = ['🦊', '🐰', '🦁', '🐸', '🐼', '🦄'];
+const FLIPPED_CHARS = new Set(['🦄']);
 function runnerChar() {
     const c = localStorage.getItem('runnerChar') || '🦊';
     return RUNNER_CHARS.includes(c) ? c : '🦊';
@@ -690,7 +693,10 @@ function tick() {
         const tier = R.streak >= 8 ? 3 : R.streak >= 5 ? 2 : 1;
         const every = tier === 3 ? 1 : tier === 2 ? 2 : 4;
         if (R.t % every === 0 && R.flames.length < 130) {
-            const py = 372 - Math.abs(Math.sin(R.stride || 0)) * 7; // rävens marknivå
+            // rävens faktiska höjd — inklusive hoppkurvan, så elden
+            // följer med upp i luften istället för att stanna kvar på marken
+            let py = 372 - Math.abs(Math.sin(R.stride || 0)) * 7;
+            if (R.jumpT >= 0) py = 372 - Math.sin((R.jumpT / 44) * Math.PI) * 130;
             R.flames.push({
                 x: R.px - 18 + Math.random() * 36,
                 y: py - 14 - Math.random() * 34,
@@ -2203,7 +2209,8 @@ function drawPlayer() {
     ctx.save();
     ctx.translate(px, y - 46);
     ctx.rotate(rot);
-    ctx.scale(squashX, squashY);
+    const flip = FLIPPED_CHARS.has(runnerChar()) ? -1 : 1;
+    ctx.scale(squashX * flip, squashY);
     ctx.font = '64px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#292524'; // solid — skuggans 18%-fillStyle får inte ärvas
