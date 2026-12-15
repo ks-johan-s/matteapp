@@ -1716,8 +1716,12 @@ function draw() {
     if (dygn.starA > 0.02) {
         if (!R.stars) {
             R.stars = [];
+            // äkta slump — konstanta steg (i*167 % w, i*89 % 200) lägger
+            // stjärnorna på synliga diagonala linjer eftersom x och y
+            // växer i samma takt. Slumpen sparas i R.stars så himlen är
+            // stabil resten av loppet.
             for (let i = 0; i < 46; i++) {
-                R.stars.push({ x: (i * 167) % w, y: 14 + ((i * 89) % 200), r: 1 + (i % 3) * 0.5, ph: i * 1.7 });
+                R.stars.push({ x: Math.random() * w, y: 14 + Math.random() * 200, r: 1 + Math.random() * 1.2, ph: Math.random() * 20 });
             }
         }
         for (const s of R.stars) {
