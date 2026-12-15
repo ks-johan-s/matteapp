@@ -228,6 +228,13 @@ function tick() {
     if (nearest && nearDist < 340 && nearDist > -90 && !R.over) {
         const t = Math.max(0, Math.min(1, (nearDist + 90) / 430));
         speedScale = 0.55 + 0.45 * t; // glider mjukt 0.55 → 1.0
+        // "sista chansen"-zonen: de sista 130 pixlarna kryper världen —
+        // farten halveras gradvis ner mot ~27% precis vid hindret, så
+        // eleven hinner få in ett svar på mållinjen
+        if (nearDist < 130) {
+            const ct = Math.max(0, nearDist / 130); // 0 vid hindret, 1 vid zonens kant
+            speedScale *= 0.5 + 0.5 * ct;
+        }
     }
     const slowmo = speedScale < 0.98;
     const eff = R.speed * speedScale;
