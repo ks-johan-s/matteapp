@@ -423,28 +423,25 @@ export function runnerGo(mode, liveSetup = null) {
     };
     if (R.live && runnerLive?.pendingOppState) applyRunnerOpponentState(runnerLive.pendingOppState);
     spawnObstacle(700);
-    // Fast tidsstegning: spelet ska gå i samma verkliga fart oavsett
-    // bildfrekvens. I strömsparläge (eller lågt batteri) throttlar iOS
-    // requestAnimationFrame till 30fps — med en tick per frame gick hela
-    // världen i halvfart. ProMotion-skärmar kör omvänt rAF i 120fps —
-    // dubbelfart! Ackumulatorn kör istället exakt så många 60Hz-tick som
-    // hunnit passera i verklig tid, och ritar bara när något hänt.
+    // Variabel tidsstegning: en tick per frame med dt = verklig tid i
+    // 60Hz-enheter, och draw varje frame. Resultatet är den bästa av alla
+    // världar: exakt verklig fart på ALLA frekvenser (30fps strömsparläge,
+    // 60fps standard, 120Hz ProMotion) OCH full mjukhet — varje frame
+    // renderar nytt läge, inga kvantiserade steg. dt capas vid 4 (66ms)
+    // så en flikväxling aldrig ger en catch-up-kavalkad.
     const TICK_MS = 1000 / 60;
-    let lastFrameT = 0, tickAcc = 0;
+    let lastFrameT = 0;
     const loop = (now) => {
         if (!R) return;
-        if (!lastFrameT) lastFrameT = now || performance.now();
-        const delta = Math.min(100, (now || performance.now()) - lastFrameT); // cap: ingen catch-up-kavalkad efter flikbyte
-        lastFrameT = now || performance.now();
-        tickAcc += delta;
-        let steps = 0;
-        while (tickAcc >= TICK_MS && steps < 4) {
-            tick();
-            tickAcc -= TICK_MS;
-            steps++;
+        const t = now || performance.now();
+        if (!lastFrameT) lastFrameT = t;
+        const delta = Math.min(66, t - lastFrameT);
+        lastFrameT = t;
+        const dt = delta / TICK_MS;
+        if (dt > 0) {
+            tick(dt);
+            draw();
         }
-        if (steps === 4) tickAcc = 0; // spiral-skydd: släpp eftersläpet på riktigt svaga enheter
-        if (steps > 0) draw();
         R.raf = requestAnimationFrame(loop);
     };
     // fokusera siffertangenterna
@@ -544,9 +541,16 @@ function spawnObstacle(x) {
     const dims = mini ? { w: 56, h: 46 } : { w: 84, h: 74 };
     R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, ...dims, kind, mini, block, bobT: Math.random() * 6, ...(R.choiceMode ? { options: genOptions(q, Math.random) } : {}) });
 }
-function tick() {
+// dt = förfluten tid i 60Hz-frame-enheter (1.0 = en gammaldags tick).
+// Alla positions- och timersteg skalas med dt, så spelet flyter i
+// skärmens egen frekvens — 30fps strömsparläge, 60fps standard och
+// 120Hz ProMotion ger samma verkliga fart men olika mjukhet.
+// ez() omvandlar per-tick-utjämningar till framerate-korrekta: vid
+// dt=1 exakt som förut, vid andra dt matematiskt motsvarande.
+function tick(dt = 1) {
     if (R.over) return;
-    R.t += 1;
+    R.t += dt;
+    const ez = (r) => 1 - Math.pow(1 - r, dt);
 
     // Farten speglar flowet: en långsam basramp med framsteget, plus en
     // flowbonus som växer med streaken. Missar man — kollision eller fel
@@ -568,7 +572,7 @@ function tick() {
         const floorScale = Math.max(0.38, 0.55 - ((R.dip || 1) - 1) * 0.085);
         target *= floorScale + (1 - floorScale) * rec;
     }
-    R.speed += (target - R.speed) * 0.08;
+    R.speed += (target - R.speed) * ez(0.08);
     // slow-mo: obesvarat hinder nära? ge eleven tid att tänka — världen saktar in
     const px0 = 170;
     const nearest = R.obstacles.find(o => !o.answered);
@@ -594,7 +598,7 @@ function tick() {
     const threat = R.obstacles.find(o => !o.answered && !o.dashTarget && o.kind !== 'heart' && o.kind !== 'star' && o.kind !== 'skull');
     const threatDist = threat ? threat.x - px0 : 9999;
     const wantZoom = !R.live && !R.rush && !R.over && threat && threatDist < 105 && threatDist > -55;
-    R.zoomT = Math.max(0, Math.min(1, (R.zoomT || 0) + (wantZoom ? 0.09 : -0.14)));
+    R.zoomT = Math.max(0, Math.min(1, (R.zoomT || 0) + (wantZoom ? 0.09 : -0.14) * dt));
     if (threat) R.zoomFx = (px0 + threat.x) / 2;
     // zoomens timestop multiplicerar slow-motion ytterligare — i full
     // zoom kryper världen fram i ~12% av normalfart
@@ -604,7 +608,7 @@ function tick() {
     const slowmo = speedScale < 0.98 && !R.rush;
     const eff = R.speed * speedScale * (R.rush ? 3 : 1);
     R.slowmo = slowmo;
-    R.dist += eff;
+    R.dist += eff * dt;
     // rekordjakten: passera personbästat firas direkt — målet som
     // drev löpningen är uppnått mitt i den, inte bara vid game over
     if (!R.live && !R.recordBeaten && R.recordMeters > 0 && runnerMeters(R.dist) > R.recordMeters) {
@@ -614,15 +618,15 @@ function tick() {
         playSound('fanfare');
     }
     if (R.rush) {
-        R.rush.dist -= eff;
+        R.rush.dist -= eff * dt;
         // gnistspår i rävens kölvatten under rushen
-        R.particles.push({
+        if (Math.random() < dt) R.particles.push({
             x: R.px - 10, y: 300 + Math.random() * 50,
             vx: -3 - Math.random() * 3, vy: -1 + Math.random() * 2,
             life: 14 + Math.random() * 10, color: '#fbbf24', r: 2 + Math.random() * 2
         });
         // fartlinjer som zipsar förbi — rushkänslan lever i periferin
-        if (R.t % 2 === 0) {
+        if (Math.random() < 0.5 * dt) {
             R.particles.push({
                 x: R.w + 30, y: 40 + Math.random() * 330,
                 vx: -(14 + Math.random() * 10), vy: 0,
@@ -647,22 +651,23 @@ function tick() {
             R.feedback = { text: '💨 Rushen är över — tillbaka till tempot!', life: 60, color: '#f59e0b' };
         }
     }
-    R.stride = (R.stride || 0) + eff * 0.07;
-    for (const c of R.clouds) { c.x -= eff * 0.15; if (c.x < -120) c.x = R.w + 120; }
+    R.stride = (R.stride || 0) + eff * 0.07 * dt;
+    for (const c of R.clouds) { c.x -= eff * 0.15 * dt; if (c.x < -120) c.x = R.w + 120; }
     // fåglar — liv i skyn
-    if (R.birdTimer-- <= 0) {
+    R.birdTimer -= dt;
+    if (R.birdTimer <= 0) {
         R.birds.push({ x: R.w + 40, y: 50 + Math.random() * 130, spd: 1.6 + Math.random() * 1.4, flap: Math.random() * 6 });
         R.birdTimer = 400 + Math.random() * 500;
     }
-    for (const b of R.birds) { b.x -= b.spd; b.flap += 0.15; }
+    for (const b of R.birds) { b.x -= b.spd * dt; b.flap += 0.15 * dt; }
     R.birds = R.birds.filter(b => b.x > -40);
-    if (R.live) tickRunnerOpponent();
-    if (R.levelBannerT > 0) R.levelBannerT -= 1;
-    if (R.recoverT > 0) R.recoverT -= 1;
+    if (R.live) tickRunnerOpponent(dt);
+    if (R.levelBannerT > 0) R.levelBannerT -= dt;
+    if (R.recoverT > 0) R.recoverT -= dt;
     if (R.choiceMode && answerTarget() !== R._choiceFor) renderNumpad();
     // ingen paus vid nivåkiftet — firandet händer i bakgrunden medan
     // räven springer vidare. Flödet är själva belöningen i en runner.
-    for (const o of R.obstacles) o.x -= eff;
+    for (const o of R.obstacles) o.x -= eff * dt;
     // spawn nästa hinder
     const last = R.obstacles[R.obstacles.length - 1];
     let gap = Math.max(380, 560 - R.cleared * 8);
@@ -703,8 +708,8 @@ function tick() {
         }
         // fångat hjärta sugs mot räven och ploppar i en hjärtexplosion
         if (o.magnet) {
-            o.x += (px - o.x) * 0.16;
-            o.yOff = (o.yOff || 0) + (302 - (255 + (o.yOff || 0))) * 0.16;
+            o.x += (px - o.x) * ez(0.16);
+            o.yOff = (o.yOff || 0) + (302 - (255 + (o.yOff || 0))) * ez(0.16);
             if (Math.abs(px - o.x) < 26) {
                 o.gone = true;
                 burst(px, 290, '#f43f5e', 16);
@@ -713,8 +718,8 @@ function tick() {
             }
         }
         if (o.flyAway) {
-            o.yOff = (o.yOff || 0) - 2.2;
-            o.fade = (o.fade ?? 1) - 0.025;
+            o.yOff = (o.yOff || 0) - 2.2 * dt;
+            o.fade = (o.fade ?? 1) - 0.025 * dt;
             if (o.fade <= 0) o.gone = true;
         }
     }
@@ -723,14 +728,14 @@ function tick() {
     if (R.dash) {
         const d = R.dash;
         if (d.phase === 'run') {
-            R.px += 7; // sprint!
+            R.px += 7 * dt; // sprint!
             const targetX = Math.max(d.o.x, R.px);
             if (R.px >= d.o.x - 26 || d.o.x <= R.px + 10) {
                 d.phase = 'jump';
                 R.jumpT = 0;
             }
         } else if (d.phase === 'jump') {
-            R.px += 2.5; // fortsatt fart i luften
+            R.px += 2.5 * dt; // fortsatt fart i luften
             if (!d.shattered && R.jumpT > 14) {
                 // mitthöjd över hindret — DÅ sprängs det!
                 d.shattered = true;
@@ -740,17 +745,18 @@ function tick() {
             }
             if (R.jumpT >= 43) d.phase = 'return';
         } else if (d.phase === 'return') {
-            R.px -= 4.5;
+            R.px -= 4.5 * dt;
             if (R.px <= 170) { R.px = 170; R.dash = null; }
         }
     }
-    for (const p of R.particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.life -= 1; }
+    for (const p of R.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 0.25 * dt; p.life -= dt; }
     R.particles = R.particles.filter(p => p.life > 0);
     // fyrverkerier vid nivåklarat — raketerna stiger från horisonten
     // och brister i gnistregn. Antalet växer med nivån: ju längre
     // man kommer, desto större fest.
     if (R.fireworkShow && R.fireworkShow.left > 0) {
-        if (--R.fireworkShow.timer <= 0) {
+        R.fireworkShow.timer -= dt;
+        if (R.fireworkShow.timer <= 0) {
             const colors = ['#fbbf24', '#f472b6', '#4ade80', '#38bdf8', '#a78bfa'];
             R.rockets.push({
                 x: R.w * 0.15 + Math.random() * R.w * 0.7, y: 340,
@@ -762,7 +768,7 @@ function tick() {
         }
     }
     for (const rk of R.rockets) {
-        rk.y += rk.vy; rk.vy += 0.12; rk.fuse -= 1;
+        rk.y += rk.vy * dt; rk.vy += 0.12 * dt; rk.fuse -= dt;
         if (rk.fuse <= 0 || rk.vy > -1) {
             burst(rk.x, rk.y, rk.color, 16 + Math.min(14, R.level * 2));
             burst(rk.x, rk.y, '#ffffff', 5);
@@ -777,7 +783,9 @@ function tick() {
     if (R.streak >= 3) {
         const tier = R.streak >= 8 ? 3 : R.streak >= 5 ? 2 : 1;
         const every = tier === 3 ? 1 : tier === 2 ? 2 : 4;
-        if (R.t % every === 0 && R.flames.length < 130) {
+        R.flameAcc = (R.flameAcc || 0) + dt;
+        if (R.flameAcc >= every && R.flames.length < 130) {
+            R.flameAcc -= every;
             // rävens faktiska höjd — inklusive hoppkurvan, så elden
             // följer med upp i luften istället för att stanna kvar på marken
             let py = 372 - Math.abs(Math.sin(R.stride || 0)) * 7;
@@ -793,7 +801,9 @@ function tick() {
             });
         }
         // inferno: extra gnistor som yr iväg uppåt
-        if (tier === 3 && R.t % 4 === 0) {
+        R.sparkAcc = (R.sparkAcc || 0) + dt;
+        if (tier === 3 && R.sparkAcc >= 4) {
+            R.sparkAcc -= 4;
             R.particles.push({
                 x: R.px - 10 + Math.random() * 25, y: 320 - Math.random() * 40,
                 vx: -1 + Math.random() * 2, vy: -(2.5 + Math.random() * 2.5),
@@ -804,16 +814,16 @@ function tick() {
     }
     // flammornas livscykel: stig, fladdra, svalna
     for (const f of R.flames) {
-        f.life += 1;
-        f.x += f.vx + Math.sin(f.life * 0.4 + f.seed) * 0.7; // fladder
-        f.y += f.vy;
-        f.vy *= 0.985; // stigningen mattas
+        f.life += dt;
+        f.x += (f.vx + Math.sin(f.life * 0.4 + f.seed) * 0.7) * dt; // fladder
+        f.y += f.vy * dt;
+        f.vy *= Math.pow(0.985, dt); // stigningen mattas
     }
     R.flames = R.flames.filter(f => f.life < f.maxLife);
-    if (R.jumpT >= 0) { R.jumpT += 1; if (R.jumpT > 44) R.jumpT = -1; }
-    if (R.stumbleT > 0) R.stumbleT -= 1;
-    if (R.shakeT > 0) R.shakeT -= 1;
-    if (R.feedback && R.feedback.life > 0) R.feedback.life -= 1;
+    if (R.jumpT >= 0) { R.jumpT += dt; if (R.jumpT > 44) R.jumpT = -1; }
+    if (R.stumbleT > 0) R.stumbleT -= dt;
+    if (R.shakeT > 0) R.shakeT -= dt;
+    if (R.feedback && R.feedback.life > 0) R.feedback.life -= dt;
 }
 
 function hitObstacle(o, wasWrong) {
@@ -1595,7 +1605,7 @@ function finishRunnerBattle(dropped = false) {
     playSound(won ? 'correct' : 'click');
 }
 
-function tickRunnerOpponent() {
+function tickRunnerOpponent(dt = 1) {
     const opp = R.live.opp;
     const rel = clamp((opp.resolved || 0) - R.resolved, -2.2, 5.2);
     const targetX = 170 + rel * 78;
@@ -1603,10 +1613,10 @@ function tickRunnerOpponent() {
         opp.x = targetX;
         opp.started = true;
     } else {
-        opp.x += (targetX - opp.x) * 0.08;
+        opp.x += (targetX - opp.x) * (1 - Math.pow(0.92, dt));
     }
     if (opp.hopT >= 0) {
-        opp.hopT += 1;
+        opp.hopT += dt;
         if (opp.hopT > 34) opp.hopT = -1;
     }
 }
