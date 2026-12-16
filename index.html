@@ -2419,7 +2419,12 @@
     <script type="module" src="js/quiz.js"></script>
     <script>
         if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+            window.addEventListener('load', () =>
+                navigator.serviceWorker
+                    .register('sw.js', { updateViaCache: 'none' })
+                    .then((reg) => reg.update().catch(() => {}))
+                    .catch(() => {})
+            );
             // När en NY service worker tar över efter en deploy laddas
             // sidan om en gång — annars kan gamla index.html leva kvar
             // medan js-filerna uppdaterats, vilket ger mixade versioner.

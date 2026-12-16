@@ -5,7 +5,7 @@
 // nya js-filer. Uppdatering sker via ny sw.js → install → activate →
 // controllerchange-reload i index.html.
 // Externa CDN (typsnitt): cache med nätverksuppdatering i bakgrunden.
-const CACHE = 'matteapp-v152';
+const CACHE = 'matteapp-v153';
 const SHELL = [
     './',
     './index.html',
@@ -95,13 +95,31 @@ self.addEventListener('fetch', (e) => {
         // blir första besöket efter uppdatering ändå färskt.
         if (e.request.mode === 'navigate') {
             // Ren cache-först — INGEN bakgrundsuppdatering av html in i
-            // versionscachen! Den gamla koden skrev nätets senaste html
-            // ovanpå den versionerade, medan js-filerna förblev gamla:
-            // en garanterad versionsmix vid varje deploy. Uppdaterings-
-            // vägen är istället: ny sw.js → install → activate →
-            // controllerchange-reload → komplett ny version.
+            // versionscachen. Uppdateringsvägen är: ny sw.js → install →
+            // activate → controllerchange-reload → komplett ny version.
+            //
+            // Två kritiska detaljer mot navigationshängen:
+            // 1. Svaret SYNTHETISERAS (nytt Response-objekt). Ett svar
+            //    som bär redirect-metadata från en cachad kedja kan hänga
+            //    navigeringen i Chromium — och GitHub Pages redirectar
+            //    github.io → custom-domän med 301.
+            // 2. Vid cache-miss hämtas './index.html' som EN VANLIG
+            //    fetch — aldrig fetch(e.request). En fetch av själva
+            //    navigeringsrequesten inifrån SW:n kan hänga hela
+            //    navigeringen om URL:en redirectar.
             e.respondWith(
-                caches.match('./index.html').then((hit) => hit || fetch(e.request))
+                caches
+                    .match('./index.html')
+                    .then(async (hit) => {
+                        if (!hit) return fetch('./index.html');
+                        const body = await hit.blob();
+                        return new Response(body, {
+                            status: 200,
+                            statusText: 'OK',
+                            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+                        });
+                    })
+                    .catch(() => fetch('./index.html'))
             );
             return;
         }
