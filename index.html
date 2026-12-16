@@ -2426,9 +2426,16 @@
             // Bara om sidan redan styrdes av en äldre SW: vid allra första
             // registreringen finns ingen anledning att ladda om.
             const hadSwController = !!navigator.serviceWorker.controller;
+            const pageLoadT = Date.now();
             let swReloaded = false;
             navigator.serviceWorker.addEventListener('controllerchange', () => {
                 if (swReloaded || !hadSwController) return;
+                // Bara strax efter sidladdning: en reload mitt i ett
+                // pågående spel förstör elevens runda och ser ut som en
+                // crash. Med cache-först-modellen är den gamla versionen
+                // konsekvent och spelbar — uppdateringen hinner ikapp
+                // vid nästa sidladdning ändå.
+                if (Date.now() - pageLoadT > 15000) return;
                 swReloaded = true;
                 location.reload();
             });

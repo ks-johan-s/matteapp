@@ -1,7 +1,11 @@
 // Service worker – gör appen installerbar och användbar offline.
-// Samma origin: nät först (färska filer), cache som reserv (offline).
-// Externa CDN (Tailwind, Google Fonts): visa cache direkt, uppdatera i bakgrunden.
-const CACHE = 'matteapp-v151';
+// Samma origin: cache-först för allt. Det är den enda konsekventa modellen
+// för en versionerad app-shell: CACHE bumpas vid varje deploy, filerna är
+// immutabla inom sin version, och sidan kan aldrig mixa gammal html med
+// nya js-filer. Uppdatering sker via ny sw.js → install → activate →
+// controllerchange-reload i index.html.
+// Externa CDN (typsnitt): cache med nätverksuppdatering i bakgrunden.
+const CACHE = 'matteapp-v152';
 const SHELL = [
     './',
     './index.html',
@@ -56,7 +60,15 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-    e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
+    // cache:'reload' är avgörande: GitHub Pages svarar med max-age 600,
+    // så en vanlig fetch kan leverera upp till 10 minuter gamla filer.
+    // Utan detta skulle versionscachen kunna bäddas in med STALE filer
+    // från förra deployen — en osynlig versionsmix som aldrig läker.
+    e.waitUntil(
+        caches.open(CACHE).then((c) =>
+            c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))
+        )
+    );
     self.skipWaiting();
 });
 
@@ -82,32 +94,35 @@ self.addEventListener('fetch', (e) => {
         // den kritiska vägen — och eftersom CACHE bumpas vid varje deploy
         // blir första besöket efter uppdatering ändå färskt.
         if (e.request.mode === 'navigate') {
+            // Ren cache-först — INGEN bakgrundsuppdatering av html in i
+            // versionscachen! Den gamla koden skrev nätets senaste html
+            // ovanpå den versionerade, medan js-filerna förblev gamla:
+            // en garanterad versionsmix vid varje deploy. Uppdaterings-
+            // vägen är istället: ny sw.js → install → activate →
+            // controllerchange-reload → komplett ny version.
             e.respondWith(
-                caches.match('./index.html').then((hit) => {
-                    const fetched = fetch(e.request)
-                        .then((res) => {
-                            if (res && res.ok) {
-                                const copy = res.clone();
-                                caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
-                            }
-                            return res;
-                        })
-                        .catch(() => hit);
-                    return hit || fetched;
-                })
+                caches.match('./index.html').then((hit) => hit || fetch(e.request))
             );
             return;
         }
+        // Cache-först för allt same-origin. Detta ser ut som ett steg
+        // bakåt men är den enda konsekventa modellen: eftersom CACHE
+        // bumpas vid varje deploy är varje fil immutabel inom sin
+        // version, och cache-först garanterar att sidan aldrig mixar
+        // gammal HTML med nya js-filer (eller tvärtom). Nätverk är
+        // bara reserv för filer som saknas — då sparas de i cachen.
         e.respondWith(
-            fetch(e.request)
-                .then((res) => {
-                    if (res && res.ok) {
-                        const copy = res.clone();
-                        caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
-                    }
-                    return res;
-                })
-                .catch(() => caches.match(e.request))
+            caches.match(e.request).then(
+                (hit) =>
+                    hit ||
+                    fetch(e.request).then((res) => {
+                        if (res && res.ok) {
+                            const copy = res.clone();
+                            caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+                        }
+                        return res;
+                    })
+            )
         );
     } else {
         // Externt: cacha bara kända CDN:er vi faktiskt använder (typsnitt).
