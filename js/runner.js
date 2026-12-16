@@ -406,7 +406,30 @@ export function runnerGo(mode, liveSetup = null) {
     };
     if (R.live && runnerLive?.pendingOppState) applyRunnerOpponentState(runnerLive.pendingOppState);
     spawnObstacle(700);
-    const loop = () => { if (!R) return; tick(); draw(); R.raf = requestAnimationFrame(loop); };
+    // Fast tidsstegning: spelet ska gå i samma verkliga fart oavsett
+    // bildfrekvens. I strömsparläge (eller lågt batteri) throttlar iOS
+    // requestAnimationFrame till 30fps — med en tick per frame gick hela
+    // världen i halvfart. ProMotion-skärmar kör omvänt rAF i 120fps —
+    // dubbelfart! Ackumulatorn kör istället exakt så många 60Hz-tick som
+    // hunnit passera i verklig tid, och ritar bara när något hänt.
+    const TICK_MS = 1000 / 60;
+    let lastFrameT = 0, tickAcc = 0;
+    const loop = (now) => {
+        if (!R) return;
+        if (!lastFrameT) lastFrameT = now || performance.now();
+        const delta = Math.min(100, (now || performance.now()) - lastFrameT); // cap: ingen catch-up-kavalkad efter flikbyte
+        lastFrameT = now || performance.now();
+        tickAcc += delta;
+        let steps = 0;
+        while (tickAcc >= TICK_MS && steps < 4) {
+            tick();
+            tickAcc -= TICK_MS;
+            steps++;
+        }
+        if (steps === 4) tickAcc = 0; // spiral-skydd: släpp eftersläpet på riktigt svaga enheter
+        if (steps > 0) draw();
+        R.raf = requestAnimationFrame(loop);
+    };
     // fokusera siffertangenterna
     renderNumpad();
     loop();
