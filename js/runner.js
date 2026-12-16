@@ -285,7 +285,21 @@ function isStarIdx(idx, seed) {
 // ad-hoc browsertester, påverkar inte spelet)
 export function getRunnerState() { return R; }
 
+// vilken version kör vi? Läses ur sw.js (serveras ur samma versionscache
+// som resten av skalet — alltid konsekvent). Används för live-handshaken:
+// olika versioner = olika hinderlogik = olika banor.
+async function runnerAppVersion() {
+    if (window.__runnerAppV) return window.__runnerAppV;
+    try {
+        const txt = await (await fetch('sw.js')).text();
+        const m = txt.match(/matteapp-v(\d+)/);
+        window.__runnerAppV = m ? 'v' + m[1] : '?';
+    } catch (e) { window.__runnerAppV = '?'; }
+    return window.__runnerAppV;
+}
+
 export function startRunner() {
+    runnerAppVersion(); // sparka igång i bakgrunden — cachas i window
     playSound('click');
     const overlay = document.getElementById('runner-overlay');
     if (!overlay) return;
@@ -405,7 +419,10 @@ function spawnObstacle(x) {
     const seed = R.live ? R.live.seed : R.miniSeed;
     const block = Math.floor(idx / MINI_BLOCK);
     const mini = isMiniIdx(idx, seed);
-    const star = isStarIdx(idx, seed);
+    // i livelopp finns inga rush-stjärnor alls: rushen förvrider tiden
+    // och demoleringen hoppar över hinder, vilket gör spelarnas
+    // upplevelse osynkad. Slot 6 i turboblocken blir ett vanligt hinder.
+    const star = !R.live && isStarIdx(idx, seed);
     // en bruten sträcka lämnar stjärnan "död" — den driver förbi
     // grå och svarslös som en påminnelse om chansen som försvann
     const broken = !!(R.brokenTurbo && R.brokenTurbo[block]);
@@ -430,7 +447,8 @@ function spawnObstacle(x) {
             // tätare och rättvisare — man kraschar när man kraschar.
             // Stjärnorna får vara kvar: deras rush belönar stjärnfrågans
             // skicklighet och demoleringen ger numera poäng (nedan).
-            : (() => { const kr = rand(); return kr < 0.06 ? 'star' : kinds[Math.floor(rand() * kinds.length)]; })();
+            // heller inga fristående stjärnor i live — samma skäl
+            : kinds[Math.floor(rand() * kinds.length)];
     } else {
         const rand = Math.random;
         if (star) q = genQuestion(R.mode, Math.max(1, R.level - 2), R.adapt * 0.8);
@@ -456,7 +474,9 @@ function spawnObstacle(x) {
     }
     // turbosträckans första mini förtjänar en liten annons i feedbacken
     if (mini && idx - block * MINI_BLOCK === MINI_SLOTS[0]) {
-        R.feedback = { text: '⚡ Turbosträcka — klara alla tre för rushstjärnan!', life: 90, color: '#f59e0b' };
+        R.feedback = R.live
+            ? { text: '⚡ Turbosträcka — tre snabba hinder!', life: 90, color: '#f59e0b' }
+            : { text: '⚡ Turbosträcka — klara alla tre för rushstjärnan!', life: 90, color: '#f59e0b' };
     }
     if (star) {
         R.obstacles.push({ x: x ?? R.w + 100, q, answered: broken, w: 84, h: 74, kind: 'star', star: true, streakStar: true, dead: broken, block, bobT: Math.random() * 6, ...(R.choiceMode ? { options: genOptions(q, Math.random) } : {}) });
@@ -495,7 +515,9 @@ function tick() {
     const nearest = R.obstacles.find(o => !o.answered);
     const nearDist = nearest ? nearest.x - px0 : 9999;
     let speedScale = 1;
-    if (nearest && nearDist < 340 && nearDist > -90 && !R.over) {
+    // i livelopp finns ingen slow-motion alls — tiden ska vara densamma
+    // för båda spelarna, annars blir jämförelsen meningslös
+    if (!R.live && nearest && nearDist < 340 && nearDist > -90 && !R.over) {
         const t = Math.max(0, Math.min(1, (nearDist + 90) / 430));
         speedScale = 0.55 + 0.45 * t; // glider mjukt 0.55 → 1.0
         // "sista chansen"-zonen: de sista 130 pixlarna kryper världen —
@@ -512,7 +534,7 @@ function tick() {
     // Hjärtan/stjärnor trigar aldrig: de är bonusar, inte hot.
     const threat = R.obstacles.find(o => !o.answered && !o.dashTarget && o.kind !== 'heart' && o.kind !== 'star');
     const threatDist = threat ? threat.x - px0 : 9999;
-    const wantZoom = !R.rush && !R.over && threat && threatDist < 105 && threatDist > -55;
+    const wantZoom = !R.live && !R.rush && !R.over && threat && threatDist < 105 && threatDist > -55;
     R.zoomT = Math.max(0, Math.min(1, (R.zoomT || 0) + (wantZoom ? 0.09 : -0.14)));
     if (threat) R.zoomFx = (px0 + threat.x) / 2;
     // zoomens timestop multiplicerar slow-motion ytterligare — i full
@@ -825,6 +847,8 @@ function clearObstacle(o) {
         const points = 10 + speedBonus + streakBonus;
         R.live.score += points;
         praise += ` +${points}p`;
+        // passerade jag just motståndarens slutresultat? Då är racet över!
+        if (runnerBattleDecided()) endRunnerBattleEarly();
     }
     R.feedback = { text: praise, life: 50, color: '#059669' };
     R.inLevel += 1;
@@ -943,6 +967,19 @@ function esc(v) {
     return String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
+// explicit ICE-config: PeerJS standard-config innehåller deras fria
+// TURN-relä, men den ersätts helt om man skickar in en egen config —
+// därför måste den med här. TURN är sista utvägen när direktanslutning
+// inte går (vissa skolnätverk blockerar enhet-till-enhet-trafik).
+const RUNNER_ICE_CONFIG = {
+    iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'turn:0.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' },
+    ],
+    sdpSemantics: 'unified-plan',
+};
+
 function loadRunnerPeerJs() {
     if (peerJsReady) return peerJsReady;
     peerJsReady = new Promise((resolve, reject) => {
@@ -988,7 +1025,7 @@ export function openRunnerLiveLobby() {
     runnerLiveShell(`
         <div class="text-5xl mb-1">⚡</div>
         <h2 class="font-display font-bold text-2xl text-slate-900">Mattelöparen live</h2>
-        <p class="text-sm text-slate-600 mt-2">Spring samtidigt mot en kompis! Båda får samma hinder. Rätt svar ger poäng — tidiga svar och streak ger extra. När båda har kraschat vinner högst poäng.</p>
+        <p class="text-sm text-slate-600 mt-2">Spring samtidigt mot en kompis! Båda får samma hinder. Rätt svar ger poäng — tidiga svar och streak ger extra. Kraschar den ena vinner den andra så fort hen ligger före i poäng!</p>
         <div class="grid grid-cols-2 gap-2 mt-4">
             <button onclick="hostRunnerLive()" class="btn-3d bg-sky-100 hover:bg-sky-200 border border-sky-300 text-sky-900 font-bold px-3 py-3 rounded-xl">📡 Skapa rum</button>
             <button onclick="joinRunnerLive()" class="btn-3d bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-emerald-900 font-bold px-3 py-3 rounded-xl">🔗 Gå med</button>
@@ -1070,7 +1107,7 @@ export async function createRunnerLiveRoom() {
     runnerLiveCleanup(false);
     runnerLive = { isHost: true, code, myName: name, oppName: '', pendingOppState: null, dropHandled: false };
     try {
-        runnerLive.peer = new Peer('matteaventyr-runner-live-' + code, { debug: 0 });
+        runnerLive.peer = new Peer('matteaventyr-runner-live-' + code, { debug: 0, config: RUNNER_ICE_CONFIG });
     } catch (e) {
         showRunnerLiveError('WebRTC stöds inte i den här webbläsaren');
         return;
@@ -1118,7 +1155,7 @@ export async function connectRunnerLiveRoom() {
     runnerLiveCleanup(false);
     runnerLive = { isHost: false, code, myName: name, oppName: '', pendingOppState: null, dropHandled: false };
     try {
-        runnerLive.peer = new Peer({ debug: 0 });
+        runnerLive.peer = new Peer({ debug: 0, config: RUNNER_ICE_CONFIG });
     } catch (e) {
         showRunnerLiveError('WebRTC stöds inte');
         return;
@@ -1127,7 +1164,7 @@ export async function connectRunnerLiveRoom() {
         const conn = runnerLive.peer.connect('matteaventyr-runner-live-' + code, { reliable: true });
         runnerLive.conn = conn;
         conn.on('open', () => {
-            conn.send({ type: 'join', name });
+            conn.send({ type: 'join', name, v: window.__runnerAppV || '?' });
             document.querySelectorAll('#runner-live-lobby input, #runner-live-lobby button').forEach(el => {
                 if (el.textContent === 'Tillbaka' || el.textContent === 'Avbryt') return;
                 if (el.tagName === 'INPUT') el.disabled = true;
@@ -1138,8 +1175,10 @@ export async function connectRunnerLiveRoom() {
         conn.on('data', handleRunnerLiveMessage);
         conn.on('close', () => markRunnerOpponentDropped());
         setTimeout(() => {
-            if (runnerLive && !runnerLive.oppName) showRunnerLiveError('Inget svar — stämmer koden?');
-        }, 6000);
+            if (runnerLive && !runnerLive.oppName) {
+                showRunnerLiveError('Inget svar från rummet. Stämmer koden — och är båda på samma wifi? Vissa nätverk blockerar direktanslutning mellan enheter; prova då att låta den andra enheten skapa rummet istället.');
+            }
+        }, 9000);
     });
     runnerLive.peer.on('error', (err) => {
         if (err.type === 'peer-unavailable') showRunnerLiveError('Hittar inget rum med den koden — stämmer den?');
@@ -1204,8 +1243,16 @@ function handleRunnerLiveMessage(msg) {
     }
     if (msg.type === 'join' && runnerLive.isHost) {
         runnerLive.oppName = String(msg.name || 'Gästen').slice(0, 16);
-        runnerLiveSend({ type: 'welcome', name: runnerLive.myName });
+        runnerLive.oppV = String(msg.v || '?');
+        runnerLiveSend({ type: 'welcome', name: runnerLive.myName, v: window.__runnerAppV || '?' });
         startRunnerHeartbeat();
+        // versionskoll: olika versioner ger olika hinder-serier — då är
+        // racet meningslöst. Säg det tydligt istället för att låtsas.
+        if (runnerLive.oppV !== '?' && window.__runnerAppV && runnerLive.oppV !== window.__runnerAppV) {
+            runnerLiveStatus(`<span class="text-rose-600">⚠️ Ni kör olika versioner av spelet (${esc(window.__runnerAppV)} / ${esc(runnerLive.oppV)}) — då blir banorna olika!</span><br><span class="text-slate-600 text-xs font-bold">Båda måste ladda om appen så ni får senaste versionen, sen skapa rummet igen.</span>`);
+            playSound('wrong');
+            return;
+        }
         runnerLiveStatus(`
             <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3">
                 <strong>${esc(runnerLive.oppName)}</strong> har anslutit! 🎉
@@ -1215,7 +1262,13 @@ function handleRunnerLiveMessage(msg) {
     }
     if (msg.type === 'welcome' && !runnerLive.isHost) {
         runnerLive.oppName = String(msg.name || 'Värden').slice(0, 16);
+        runnerLive.oppV = String(msg.v || '?');
         startRunnerHeartbeat();
+        if (runnerLive.oppV !== '?' && window.__runnerAppV && runnerLive.oppV !== window.__runnerAppV) {
+            runnerLiveStatus(`<span class="text-rose-600">⚠️ Ni kör olika versioner av spelet (${esc(window.__runnerAppV)} / ${esc(runnerLive.oppV)}) — då blir banorna olika!</span><br><span class="text-slate-600 text-xs font-bold">Båda måste ladda om appen så ni får senaste versionen, sen försök igen.</span>`);
+            playSound('wrong');
+            return;
+        }
         runnerLiveStatus(`Spelar mot <strong>${esc(runnerLive.oppName)}</strong> — väntar på start...<br><span class="text-xs font-semibold text-slate-400">Håll appen öppen och skärmen tänd! 📱</span>`);
     }
     if (msg.type === 'start') {
@@ -1353,7 +1406,13 @@ function applyRunnerOpponentOut(msg) {
     const opp = R.live.opp;
     Object.assign(opp, final, { out: true, final });
     if (!R.live.meOut && !R.live.finished) {
-        R.feedback = { text: `🏁 ${R.live.oppName} kraschade på ${final.score}p`, life: 110, color: '#0369a1' };
+        // berätta vad som krävs: antingen är segern redan din, eller
+        // så vet du exakt vad du jagar
+        const ahead = runnerBattleDecided();
+        R.feedback = ahead
+            ? { text: `🏁 ${R.live.oppName} kraschade — du leder!`, life: 110, color: '#f59e0b' }
+            : { text: `🏁 ${R.live.oppName} kraschade på ${final.score}p — passera det för att vinna!`, life: 140, color: '#0369a1' };
+        if (ahead) { endRunnerBattleEarly(); return; }
     }
     if (R.live.meOut && !R.live.finished) finishRunnerBattle(false);
 }
@@ -1377,6 +1436,29 @@ function sendRunnerOut() {
             runnerLive.outRetryTimer = null;
         }
     }, 1000);
+}
+
+// är segern matematiskt avgjord? Motståndaren är ute med ett slutligt
+// resultat — om jag redan ligger före det (eller före på tiebreak) finns
+// inget kvar att spela om. Då ska racet avslutas direkt, inte fortsätta
+// i meningslöshet tills jag råkar krascha.
+function runnerBattleDecided() {
+    const b = R?.live;
+    if (!b || b.meOut || b.finished || !b.opp.out || !b.opp.final) return false;
+    return b.score > b.opp.final.score
+        || (b.score === b.opp.final.score && R.cleared > b.opp.final.cleared);
+}
+
+function endRunnerBattleEarly() {
+    const b = R.live;
+    if (b.meOut || b.finished) return;
+    b.meOut = true;
+    R.over = true;
+    sendRunnerOut();
+    R.feedback = { text: '🏆 Du ligger före — segern är din!', life: 130, color: '#f59e0b' };
+    playSound('fanfare');
+    burst(R.px + 30, 250, '#fbbf24', 18);
+    setTimeout(() => finishRunnerBattle(false), 1000);
 }
 
 function runnerBattleOut() {
