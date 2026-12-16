@@ -215,6 +215,23 @@ function genQuestion(mode, levelNum = 1, adapt = 1, difficulty = null, rand = Ma
 // eleven ska kunna svara i ett enda andetag så räven hoppar i rask
 // takt. Men de växer lite grand med spelet (boost) så att de inte
 // blir helt barnsliga på högre nivåer — alltid lättare än vanliga hinder.
+// 💀 dödskallens fråga — trivial med flit. Fällan är inte räkningen
+// utan uppmärksamheten: det enkla svaret lockar till reflexsvar,
+// och det är exakt den impulsen eleven ska lära sig att hålla tillbaka.
+function genSkullQuestion(rand) {
+    const m = ['add', 'sub', 'mult'][Math.floor(rand() * 3)];
+    if (m === 'add') {
+        const a = 1 + Math.floor(rand() * 3), b = 1 + Math.floor(rand() * 3);
+        return { text: `${a} + ${b}`, answer: a + b };
+    }
+    if (m === 'sub') {
+        const a = 2 + Math.floor(rand() * 3), b = 1 + Math.floor(rand() * a);
+        return { text: `${a} − ${b}`, answer: a - b };
+    }
+    const a = 2 + Math.floor(rand() * 2), b = 2 + Math.floor(rand() * 2);
+    return { text: `${a} × ${b}`, answer: a * b };
+}
+
 function genMiniQuestion(mode, rand, levelNum = 1) {
     const boost = levelNum >= 7 ? 2 : levelNum >= 4 ? 1 : 0;
     const m = mode === 'mix' ? ['add', 'sub', 'mult'][Math.floor(rand() * 3)] : mode;
@@ -468,10 +485,16 @@ function spawnObstacle(x) {
             // Inga flygande hjärtan i livelopp: överlevnad ska vara ren
             // färdighet, inte vem som hinner fånga extra liv. Racen blir
             // tätare och rättvisare — man kraschar när man kraschar.
-            // Stjärnorna får vara kvar: deras rush belönar stjärnfrågans
-            // skicklighet och demoleringen ger numera poäng (nedan).
-            // heller inga fristående stjärnor i live — samma skäl
-            : kinds[Math.floor(rand() * kinds.length)];
+            // heller inga fristående stjärnor i live — tidsförvridningen
+            // skulle synka isär spelarna. Men dödskallar finns här:
+            // seedade, så båda möter samma fällor på samma platser.
+            // Uppmärksamhet är en del av racet — dock inte direkt i
+            // starten: de första tio hindren är rena.
+            : (() => {
+                const kr = rand();
+                if (idx >= 10 && kr < 0.07) return 'skull';
+                return kinds[Math.floor(rand() * kinds.length)];
+            })();
     } else {
         const rand = Math.random;
         if (star) q = genQuestion(R.mode, Math.max(1, R.level - 2), R.adapt * 0.8);
@@ -489,10 +512,18 @@ function spawnObstacle(x) {
         // hjärtan — ren bonuschans med samma regel: ett försök,
         // sen är den borta. Lägre chans än hjärtan eftersom rushen
         // är ett kraftfullare byte.
+        // dödskallarna kommer inte förrän nivå 3 — nybörjaren ska
+        // först lära sig att svara, sedan lära sig att ibland låta bli.
+        // De håller sig glesa: minst fem hinder mellan skallarna.
+        const skullGapOk = idx - (R.lastSkullSpawn ?? -9) >= 5;
+        const skullOk = R.level >= 3 && skullGapOk;
         kind = star ? 'star'
             : mini ? kinds[Math.floor(Math.random() * kinds.length)]
             : (heartGapOk && Math.random() < heartChance) ? 'heart'
-            : Math.random() < 0.07 ? 'star' : kinds[Math.floor(Math.random() * kinds.length)];
+            : Math.random() < 0.07 ? 'star'
+            : (skullOk && Math.random() < 0.09) ? 'skull'
+            : kinds[Math.floor(Math.random() * kinds.length)];
+        if (kind === 'skull') R.lastSkullSpawn = idx;
         if (kind === 'heart') R.lastHeartSpawn = idx;
     }
     // turbosträckans första mini förtjänar en liten annons i feedbacken
@@ -503,6 +534,11 @@ function spawnObstacle(x) {
     }
     if (star) {
         R.obstacles.push({ x: x ?? R.w + 100, q, answered: broken, w: 84, h: 74, kind: 'star', star: true, streakStar: true, dead: broken, block, bobT: Math.random() * 6, ...(R.choiceMode ? { options: genOptions(q, Math.random) } : {}) });
+        return;
+    }
+    if (kind === 'skull') {
+        q = genSkullQuestion(R.live ? mulberry32((R.live.seed + idx * 1009 + 77) >>> 0) : Math.random);
+        R.obstacles.push({ x: x ?? R.w + 100, q, answered: false, w: 84, h: 74, kind: 'skull', skull: true, block, bobT: Math.random() * 6, ...(R.choiceMode ? { options: genOptions(q, Math.random) } : {}) });
         return;
     }
     const dims = mini ? { w: 56, h: 46 } : { w: 84, h: 74 };
@@ -555,7 +591,7 @@ function tick() {
     // zonen (~105px) triggar zoom mot duellen — världen nästan fryser
     // och frågetexten växer sig större precis när den måste läsas.
     // Hjärtan/stjärnor trigar aldrig: de är bonusar, inte hot.
-    const threat = R.obstacles.find(o => !o.answered && !o.dashTarget && o.kind !== 'heart' && o.kind !== 'star');
+    const threat = R.obstacles.find(o => !o.answered && !o.dashTarget && o.kind !== 'heart' && o.kind !== 'star' && o.kind !== 'skull');
     const threatDist = threat ? threat.x - px0 : 9999;
     const wantZoom = !R.live && !R.rush && !R.over && threat && threatDist < 105 && threatDist > -55;
     R.zoomT = Math.max(0, Math.min(1, (R.zoomT || 0) + (wantZoom ? 0.09 : -0.14)));
@@ -603,7 +639,7 @@ function tick() {
             // finns tid att läsa frågan innan den är framme.
             const pxEnd = R.px;
             for (const o of R.obstacles) {
-                if (!o.answered && o.kind !== 'heart' && o.kind !== 'star' && o.x > pxEnd - 20 && o.x < pxEnd + 460) {
+                if (!o.answered && o.kind !== 'heart' && o.kind !== 'star' && o.kind !== 'skull' && o.x > pxEnd - 20 && o.x < pxEnd + 460) {
                     demolish(o);
                 }
             }
@@ -641,13 +677,17 @@ function tick() {
     // kollision?
     const px = R.px;
     for (const o of R.obstacles) {
-        if (o.kind === 'heart' || o.kind === 'star') {
-            // hjärtan och stjärnor kan aldrig skada — missar man dem
+        if (o.kind === 'heart' || o.kind === 'star' || o.kind === 'skull') {
+            // flygande objekt kan aldrig kollidera — missar man dem
             // svävar de bara vidare upp i skyn
             if (!o.answered && o.x < px - 90) {
                 o.answered = true;
                 o.flyAway = true;
-                R.feedback = o.kind === 'star'
+                // skallen är det enda objekt man VILL missa — att låta
+                // den passera är själva färdigheten, så det bekräftas
+                R.feedback = o.kind === 'skull'
+                    ? { text: '😮‍💨 Skallen flög förbi — du lurades inte!', life: 60, color: '#059669' }
+                    : o.kind === 'star'
                     ? { text: '💨 Rushstjärnan flög förbi…', life: 55, color: '#94a3b8' }
                     : { text: '💨 Hjärtat flög förbi…', life: 55, color: '#94a3b8' };
             }
@@ -658,7 +698,7 @@ function tick() {
             // sträckan barmhärtigt, så man aldrig kan torska tre liv
             // i snabb följd. Men rushstjärnan är då förstörd den med.
             if (o.mini) breakTurbo(o.block);
-        } else if (R.rush && !o.answered && o.kind !== 'heart' && o.kind !== 'star' && o.x < px + 60) {
+        } else if (R.rush && !o.answered && o.kind !== 'heart' && o.kind !== 'star' && o.kind !== 'skull' && o.x < px + 60) {
             demolish(o); // rushen spränger allt i vägen
         }
         // fångat hjärta sugs mot räven och ploppar i en hjärtexplosion
@@ -1692,6 +1732,8 @@ export function runnerPick(i) {
     if (!R || R.over || !R.choiceMode) return;
     const o = answerTarget();
     if (!o || !o.options) return;
+    // dödskallen biter oavsett vilket alternativ man trycker på
+    if (o.kind === 'skull') { biteSkull(o); return; }
     if (o.options[i] === o.q.answer) clearObstacle(o);
     else hitObstacle(o, true);
 }
@@ -1705,11 +1747,21 @@ export function runnerKey(k) {
     if (k !== 'go') playSound('click');
 }
 
+function biteSkull(o) {
+    // bettet är en riktig miss: hjärta bort, streak bruten, snubbeldipp.
+    // Men feedbacken är skallens egen — eleven ska förstå VAD som hände.
+    hitObstacle(o, true);
+    R.feedback = { text: '💀 Ajt — skallen bet! Svara ALDRIG på dödskallar!', life: 130, color: '#7c3aed' };
+}
+
 function submitAnswer() {
     if (!R.typed) return;
     // hitta närmaste obesvarade hinder
     const o = R.obstacles.find(o => !o.answered);
     if (!o) { R.typed = ''; renderNumpad(); return; }
+    // dödskallen biter varje svar — räknat rätt eller fel spelar ingen
+    // roll. Att över huvud taget svara på den är fällan.
+    if (o.kind === 'skull') { biteSkull(o); return; }
     const val = parseInt(R.typed, 10);
     if (val === o.q.answer) clearObstacle(o);
     else {
@@ -2169,6 +2221,65 @@ function drawObstacle(o) {
             ctx.fillStyle = '#1e293b';
             ctx.fillText(o.q.text, 0, 46);
         }
+        ctx.restore();
+        return;
+    }
+
+    // 💀 dödskalle — svävar i hjärthöjd men allt om den skriker FARA:
+    // mörk lila aura, fladdermusvingar och en mörk frågebubbla. Den ska
+    // vara omöjlig att missta för ett byte — den är ett hot man svarar på.
+    if (o.kind === 'skull') {
+        const bob = Math.sin(R.t * 0.09 + o.bobT * 60) * 7;
+        const sy = 252 + bob + (o.yOff || 0);
+        ctx.save();
+        ctx.translate(o.x, sy);
+        if (o.fade != null) ctx.globalAlpha = Math.max(0, o.fade);
+        // mörk pulsande aura — som en varningssignal
+        const pulse = 0.7 + Math.sin(R.t * 0.12 + o.bobT * 20) * 0.3;
+        ctx.save();
+        ctx.shadowColor = 'rgba(124, 58, 237, 0.9)';
+        ctx.shadowBlur = 22 * pulse;
+        ctx.fillStyle = `rgba(76, 29, 149, ${0.24 * pulse})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 40, 0, 7);
+        ctx.fill();
+        ctx.restore();
+        // fladdermusvingar — mörka, i motfas
+        const flap = Math.sin(R.t * 0.32 + o.bobT * 30) * 0.5;
+        ctx.fillStyle = 'rgba(30, 27, 75, 0.9)';
+        for (const side of [-1, 1]) {
+            ctx.save();
+            ctx.translate(side * 15, -10);
+            ctx.rotate(side * (-0.4 - flap * 0.45));
+            ctx.beginPath();
+            // trekantigt läderaktigt vingformat med två uddar
+            ctx.moveTo(0, 0);
+            ctx.lineTo(side * 22, -8);
+            ctx.lineTo(side * 16, 2);
+            ctx.lineTo(side * 22, 6);
+            ctx.lineTo(side * 8, 8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+        // skallen
+        ctx.font = '38px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#292524';
+        ctx.fillText('💀', 0, 13);
+        // frågan i en mörk bubbla — den ska se lockande-enkel ut men
+        // färgen skvallrar: det här är inte en vanlig fråga
+        ctx.font = '900 19px system-ui';
+        const tw = ctx.measureText(o.q.text).width + 22;
+        ctx.fillStyle = 'rgba(30, 27, 75, 0.92)';
+        ctx.strokeStyle = '#a78bfa';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-tw / 2, 24, tw, 30, 15);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e9d5ff';
+        ctx.fillText(o.q.text, 0, 46);
         ctx.restore();
         return;
     }
