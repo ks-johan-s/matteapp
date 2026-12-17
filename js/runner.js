@@ -736,14 +736,15 @@ function tick(dt = 1) {
             }
         } else if (d.phase === 'jump') {
             R.px += 2.5 * dt; // fortsatt fart i luften
-            if (!d.shattered && R.jumpT > 14) {
+            d.jumpT = (d.jumpT || 0) + dt;
+            if (!d.shattered && d.jumpT > 14) {
                 // mitthöjd över hindret — DÅ sprängs det!
                 d.shattered = true;
                 burst(d.o.x + 40, 310, '#fbbf24', 18);
                 playSound('pop');
                 d.o.gone = true;
             }
-            if (R.jumpT >= 43) d.phase = 'return';
+            if (d.jumpT >= 43) d.phase = 'return';
         } else if (d.phase === 'return') {
             R.px -= 4.5 * dt;
             if (R.px <= 170) { R.px = 170; R.dash = null; }
