@@ -5,7 +5,7 @@
 // nya js-filer. Uppdatering sker via ny sw.js → install → activate →
 // controllerchange-reload i index.html.
 // Externa CDN (typsnitt): cache med nätverksuppdatering i bakgrunden.
-const CACHE = 'matteapp-v158';
+const CACHE = 'matteapp-v159';
 const SHELL = [
     './',
     './index.html',

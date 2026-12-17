@@ -2,7 +2,14 @@
 // Canvas-baserat arcade-läge med parallax, squash & stretch och partiklar.
 import { state, playSound, addReward } from './core.js';
 
-let R = null; // runtime
+let R = null;
+// Loop-generation: varje nytt spel ogiltigförklarar alla äldre
+// rAF-loopar direkt. Utan detta staplades en ny loop per omstart —
+// gameOver() stoppade aldrig loopen och runnerGo() städade inte —
+// så efter N spelrundor gjordes N fulla tick+draw per frame tills
+// huvudtråden mättades och sidan slutade svara. Lömskt nog märktes
+// ingen fartskillnad: dt-stegningen höll tempot korrekt ändå.
+let runnerLoopGen = 0; // runtime
 let runnerLive = null; // nätverkssession för live-race
 let peerJsReady = null;
 
@@ -431,8 +438,9 @@ export function runnerGo(mode, liveSetup = null) {
     // så en flikväxling aldrig ger en catch-up-kavalkad.
     const TICK_MS = 1000 / 60;
     let lastFrameT = 0;
+    const gen = ++runnerLoopGen;
     const loop = (now) => {
-        if (!R) return;
+        if (!R || gen !== runnerLoopGen) return;
         const t = now || performance.now();
         if (!lastFrameT) lastFrameT = t;
         const delta = Math.min(66, t - lastFrameT);
