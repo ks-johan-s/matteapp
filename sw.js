@@ -5,7 +5,7 @@
 // nya js-filer. Uppdatering sker via ny sw.js → install → activate →
 // controllerchange-reload i index.html.
 // Externa CDN (typsnitt): cache med nätverksuppdatering i bakgrunden.
-const CACHE = 'matteapp-v159';
+const CACHE = 'matteapp-v160';
 const SHELL = [
     './',
     './index.html',
@@ -65,19 +65,42 @@ self.addEventListener('install', (e) => {
     // Utan detta skulle versionscachen kunna bäddas in med STALE filer
     // från förra deployen — en osynlig versionsmix som aldrig läker.
     e.waitUntil(
-        caches.open(CACHE).then((c) =>
-            c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))
-        )
+        caches
+            .open(CACHE)
+            .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+            .then(() => self.clients.matchAll({ type: 'window' }))
+            .then((cls) => {
+                // Är inga sidor öppna kan ingenting vara i flykt — då är
+                // omedelbar aktivering helt riskfri och uppdateringen
+                // väntar inte på nästa sidladdning.
+                if (cls.length === 0) self.skipWaiting();
+            })
+            .catch(() => {})
     );
-    self.skipWaiting();
+    // INGET skipWaiting här! Tidigare aktiverades den nya workern direkt
+    // — ofta mitt under en pågående sidladdning — och den gamla workern
+    // avlivades medan den fortfarande hade fetch-anrop i flykt. De
+    // anropen löstes aldrig, och eftersom ES-moduler laddas som en
+    // atomisk graf hängde hela sidan sig. Istället väntar den nya
+    // workern tills en färdigladdad sida säger att kusten är klar.
+});
+
+// Sidan skickar SKIP_WAITING först när den är helt färdigladdad —
+// då har den gamla workern inga anrop i flykt och aktiveringen är säker.
+self.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
-    e.waitUntil(
-        caches.keys()
-            .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-            .then(() => self.clients.claim())
-    );
+    e.waitUntil(self.clients.claim());
+    // cache-städningen ligger UTANFÖR den kritiska vägen: om en delete
+    // hänger sig (det händer i Chromium när cachen har anrop i flykt)
+    // ska inte hela aktiveringen lamslås — då svarar ingen worker alls
+    // och varje navigering hänger. Gamla cacher städas hellre bort
+    // nästa gång än att aktiveringen riskeras.
+    caches.keys()
+        .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+        .catch(() => {});
 });
 
 self.addEventListener('fetch', (e) => {
@@ -109,16 +132,8 @@ self.addEventListener('fetch', (e) => {
             //    navigeringen om URL:en redirectar.
             e.respondWith(
                 caches
-                    .match('./index.html')
-                    .then(async (hit) => {
-                        if (!hit) return fetch('./index.html');
-                        const body = await hit.blob();
-                        return new Response(body, {
-                            status: 200,
-                            statusText: 'OK',
-                            headers: { 'Content-Type': 'text/html; charset=utf-8' },
-                        });
-                    })
+                    .match('./index.html', { ignoreSearch: true })
+                    .then((hit) => hit || fetch('./index.html'))
                     .catch(() => fetch('./index.html'))
             );
             return;

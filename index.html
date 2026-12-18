@@ -2418,11 +2418,74 @@
     <script type="module" src="js/main.js"></script>
     <script type="module" src="js/quiz.js"></script>
     <script>
+        // Självläkande laddnings-watchdog. Om något i laddningskedjan
+        // hänger — ett anrop som dör vid ett service worker-byte, ett
+        // trasigt cachetillstånd, ett externt typsnitt som aldrig svarar —
+        // väntar load-händelsen i evighet och sidan ser fryst ut.
+        // Watchdogen laddar om automatiskt (max två försök per minut, så
+        // att genuint döda nätverk inte ger en reload-loop), och om det
+        // inte hjälper visas en återställningsknapp som rensar service
+        // worker och cacher — en enkät även en elev kan trycka på.
+        (function () {
+            var WD_KEY = 'matteapp-wd';
+            var attempts = 0;
+            try {
+                var data = JSON.parse(sessionStorage.getItem(WD_KEY) || '{}');
+                var now = Date.now();
+                attempts = data.t && now - data.t < 60000 ? (data.n || 0) : 0;
+                sessionStorage.setItem(WD_KEY, JSON.stringify({ t: now, n: attempts + 1 }));
+            } catch (e) {}
+            window.addEventListener('load', function () {
+                try { sessionStorage.removeItem(WD_KEY); } catch (e) {}
+                var el = document.getElementById('matteapp-wd-repair');
+                if (el) el.remove();
+            });
+            setTimeout(function () {
+                if (document.readyState === 'complete') return; // frisk laddning
+                if (attempts < 2) { location.reload(); return; }
+                // två omladdningar hjälpte inte — erbjud återställning
+                if (document.getElementById('matteapp-wd-repair') || !document.body) return;
+                var box = document.createElement('div');
+                box.id = 'matteapp-wd-repair';
+                box.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.97);font-family:sans-serif;padding:24px;text-align:center';
+                box.innerHTML = '<div style="max-width:340px"><div style="font-size:48px;margin-bottom:12px">🔧</div>' +
+                    '<div style="font-size:20px;font-weight:700;margin-bottom:8px;color:#1e293b">Appen fastnade vid laddning</div>' +
+                    '<div style="font-size:15px;color:#64748b;margin-bottom:18px">Tryck på knappen så rensar vi det som fastnat och laddar om — inget sparat försvinner.</div>' +
+                    '<button id="matteapp-wd-btn" style="font-size:17px;font-weight:700;padding:12px 24px;border-radius:12px;border:0;background:#f59e0b;color:#fff;cursor:pointer">Återställ och ladda om</button></div>';
+                document.body.appendChild(box);
+                document.getElementById('matteapp-wd-btn').addEventListener('click', function () {
+                    var reset = ('serviceWorker' in navigator)
+                        ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })
+                        : Promise.resolve();
+                    reset
+                        .then(function () { return ('caches' in window) ? caches.keys() : []; })
+                        .then(function (keys) { return Promise.all(keys.map(function (k) { return caches.delete(k); })); })
+                        .catch(function () {})
+                        .then(function () { location.reload(); });
+                });
+            }, 15000);
+        })();
+
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () =>
                 navigator.serviceWorker
                     .register('sw.js', { updateViaCache: 'none' })
-                    .then((reg) => reg.update().catch(() => {}))
+                    .then((reg) => {
+                        reg.update().catch(() => {});
+                        // Den nya workern väntar på SKIP_WAITING innan den
+                        // aktiveras — annars skulle den aktiveras mitt under
+                        // en pågående laddning och den gamla workern avlivas
+                        // med anrop i flykt (sidan hängde sig). Eftersom
+                        // registreringen sker efter window.load är sidan
+                        // alltid färdigladdad här: kusten är klar.
+                        const klarmeld = () => reg.waiting?.postMessage({ type: 'SKIP_WAITING' });
+                        reg.addEventListener('updatefound', () => {
+                            reg.installing?.addEventListener('statechange', (ev) => {
+                                if (ev.target.state === 'installed') klarmeld();
+                            });
+                        });
+                        klarmeld(); // en uppdatering kan redan vänta vid laddning
+                    })
                     .catch(() => {})
             );
             // När en NY service worker tar över efter en deploy laddas
